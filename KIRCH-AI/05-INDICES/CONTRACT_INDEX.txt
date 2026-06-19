@@ -1,166 +1,166 @@
-AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupProduct(
-AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupRequest(string Barcode);
-AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupResult(
-AuthenticationModels.cs:public sealed record AuthenticatedUserReadModel(
-AuthenticationModels.cs:public sealed record FirstRunAdminSetupRequest(
-AuthenticationModels.cs:public sealed record LoginRequest(
-AuthenticationModels.cs:public sealed record LoginUserCredentialReadModel(
-BackupMobileReadinessModels.cs:public sealed record BackupHealthSnapshot(
-BackupMobileReadinessModels.cs:public sealed record BackupPackageManifest(
-BackupMobileReadinessModels.cs:public sealed record MobileOwnerDashboardSnapshot(
-BackupMobileReadinessModels.cs:public sealed record OwnerCashierSnapshot(
-BackupMobileReadinessModels.cs:public sealed record OwnerInventorySnapshot(
-BackupMobileReadinessModels.cs:public sealed record OwnerSalesSnapshot(
-BootstrapModels.cs:public sealed record AdminBootstrapRequest(
-BootstrapModels.cs:public sealed record AdminBootstrapSummary(
-BootstrapModels.cs:public sealed record FirstRunStatus(
-CashierSessionService.cs:public sealed record CloseCashierSessionRequest(
-CashierSessionService.cs:public sealed record ForceCloseCashierSessionRequest(
-CashierSessionService.cs:public sealed record OpenCashierSessionRequest(
-CashierShiftGatePresenter.cs:public sealed record CashierShiftGateViewModel(
-CatalogReadModels.cs:public sealed record BrandReadModel(
-CatalogReadModels.cs:public sealed record CategoryReadModel(
-CatalogReadModels.cs:public sealed record ProductDetailReadModel(
-CatalogReadModels.cs:public sealed record ProductListItemReadModel(
-CatalogReadModels.cs:public sealed record ProductLookupReadModel(
-CatalogReadModels.cs:public sealed record ProductSearchFilter(
-CatalogReadModels.cs:public sealed record SupplierReadModel(
-CatalogReadModels.cs:public sealed record UnitReadModel(
-CheckoutCompletionBoundary.cs:public sealed record CheckoutCompletionReadiness(
-CheckoutSessionContext.cs:public sealed record CheckoutSessionContext(
-CheckoutViewModels.cs:public sealed record CheckoutCompletionDryRunViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutCompletionReadinessViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutLineViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutPreparedProductViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutPresenterOperationResult(
-CheckoutViewModels.cs:public sealed record CheckoutSaleSubmitGuardViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutSaleSubmitResultViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutTotalsViewModel(
-CheckoutViewModels.cs:public sealed record CheckoutViewModel(
-DatabaseInitializationModels.cs:public sealed record DatabaseInitializationStatus(
-DatabaseInitializationModels.cs:public sealed record DatabaseInitializationSummary(
-DevelopmentPreLaunchSeedChecks.cs:private sealed record DevSeedProduct(
-DevelopmentPreLaunchSeedChecks.cs:private sealed record FirstRunStatusSummary(
-HostBoundaryModels.cs:public sealed record HostBoundaryValidationIssue(
-HostBoundaryModels.cs:public sealed record HostBoundaryValidationResult(
-HostClientContracts.cs:public sealed record HostContractError(
-HostClientContracts.cs:public sealed record HostRequestContext(
-HostClientContracts.cs:public sealed record HostRequestEnvelope<TPayload>(
-HostClientContracts.cs:public sealed record HostResponseEnvelope<TPayload>(
-HostOperationRegistrationModels.cs:public sealed record HostOperationDescriptor(
-HostOperationRegistrationModels.cs:public sealed record HostOperationHandlerRegistration(
-InventoryForm.cs:private sealed record LowStockRow(
-InventoryForm.cs:private sealed record MovementRow(
-InventorySystemReadModels.cs:public sealed record AuditLogReadModel(
-InventorySystemReadModels.cs:public sealed record CashierSessionReadModel(
-InventorySystemReadModels.cs:public sealed record ErrorLogReadModel(
-InventorySystemReadModels.cs:public sealed record LowStockProductReadModel(
-InventorySystemReadModels.cs:public sealed record StockMovementFilter(
-InventorySystemReadModels.cs:public sealed record StockMovementReadModel(
-InventorySystemReadModels.cs:public sealed record StoreSettingsReadModel(
-InventorySystemReadModels.cs:public sealed record UserReadModel(
-InventoryWriteEdgeSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
-InventoryWriteSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
-LocalHostBootstrapCompositionModels.cs:public sealed record LocalHostBootstrapCompositionResult(
-LocalHostHandlerBootstrapModels.cs:public sealed record LocalHostHandlerBootstrapResult(
-LocalHostOperationContractModels.cs:public sealed record LocalHostBackupHealthRequest(Guid StoreId);
-LocalHostOperationContractModels.cs:public sealed record LocalHostBackupHealthResponse(bool IsHealthy);
-LocalHostOperationContractModels.cs:public sealed record LocalHostCloseCashierSessionRequest(Guid CashierSessionId);
-LocalHostOperationContractModels.cs:public sealed record LocalHostCloseCashierSessionResponse(bool Closed);
-LocalHostOperationContractModels.cs:public sealed record LocalHostCompleteSaleRequest(Guid DraftSaleId);
-LocalHostOperationContractModels.cs:public sealed record LocalHostCompleteSaleResponse(string ReceiptNumber);
-LocalHostOperationContractModels.cs:public sealed record LocalHostDailySalesSummaryRequest(DateOnly BusinessDate);
-LocalHostOperationContractModels.cs:public sealed record LocalHostDailySalesSummaryResponse(decimal GrossSales);
-LocalHostOperationContractModels.cs:public sealed record LocalHostLoginRequest(string Username, string DeviceKey);
-LocalHostOperationContractModels.cs:public sealed record LocalHostLoginResponse(Guid UserId, string DisplayName);
-LocalHostOperationContractModels.cs:public sealed record LocalHostOpenCashierSessionRequest(Guid CashierId);
-LocalHostOperationContractModels.cs:public sealed record LocalHostOpenCashierSessionResponse(Guid CashierSessionId);
-LocalHostOperationContractModels.cs:public sealed record LocalHostOperationContractDescriptor(
-LocalHostOperationContractModels.cs:public sealed record LocalHostProductLookupRequest(string BarcodeOrSku);
-LocalHostOperationContractModels.cs:public sealed record LocalHostProductLookupResponse(
-LocalHostOperationContractModels.cs:public sealed record LocalHostProductSearchRequest(string SearchText, int MaxResults);
-LocalHostOperationContractModels.cs:public sealed record LocalHostProductSearchResponse(int MatchCount);
-LocalHostOperationSurfaceReadinessModels.cs:public sealed record LocalHostOperationSurfaceReadinessIssue(
-LocalHostOperationSurfaceReadinessModels.cs:public sealed record LocalHostOperationSurfaceReadinessReport(
-LocalHostRuntimeModels.cs:public sealed record LocalHostRuntimeSnapshot(
-OfficialDocumentSequenceAllocationService.cs:private sealed record ActiveSequence(
-OfficialDocumentSequenceAllocationService.cs:public sealed record OfficialDocumentSequenceAllocation(
-OfficialDocumentSequenceAllocationService.cs:public sealed record OfficialDocumentSequenceAllocationRequest(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraft(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftAmounts(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftHeader(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftLine(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftPayment(
-OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftTaxMode(
-OfficialDocumentSnapshotDraftBuilder.cs:public sealed record OfficialDocumentSnapshotDraftBuildRequest(
-OfficialDocumentSnapshotDraftBuilder.cs:public sealed record OfficialDocumentSnapshotDraftMachineProfileInput(
-OfficialDocumentTaxBucketDraft.cs:public sealed record OfficialDocumentTaxBucketDraft(
-OfficialDocumentTaxBucketDraft.cs:public sealed record OfficialDocumentTaxBucketDraftBucket(
-PagingReadModels.cs:public sealed record PagedResult<T>(
-PagingReadModels.cs:public sealed record PageRequest(
-PagingReadModels.cs:public sealed record SearchText(
-Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupProduct", "65L must add the product payload shell.");
-Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupRequest", "65L must add the request shell.");
-Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupResult", "65L must add the result shell.");
-Phase65ULocalHostRuntimeLifecycleAndRequestContextOwnershipPlanningSealChecks.cs:RequireContains(hostContractsText, "public sealed record HostRequestContext", "Host request context contract must remain.");
-Phase66G0AuthenticatedRoleIdPropagationChecks.cs:RequireContains(authModelsText, "public sealed record AuthenticatedUserReadModel", "AuthenticatedUserReadModel must remain the authentication result model.");
-Phase66G1LocalHostRuntimeLifecycleActivationChecks.cs:RequireContains(lifecycleText, "public sealed record SalrynLocalHostRuntimeLifecycleResult", "66G1 must add lifecycle result record.");
-PosCheckoutApplicationRepositorySmokeChecks.cs:private sealed record SeedIds(
-PosCheckoutApplicationService.cs:public sealed record PosCheckoutApplicationRequest(
-PosCheckoutApplicationService.cs:public sealed record PosCheckoutLineInput(
-PosCheckoutApplicationService.cs:public sealed record PosCheckoutPaymentInput(
-PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftLine(
-PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftLineInput(
-PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftPayment(
-PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftTotals(
-PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftTransaction(
-PosCheckoutProductPickerBoundary.cs:public sealed record PosCheckoutProductPick(
-PosCheckoutRepositoryIntegrationSmokeChecks.cs:private sealed record SalePackage(
-PosCheckoutRepositoryIntegrationSmokeChecks.cs:private sealed record SeedIds(
-PosCheckoutService.cs:public sealed record CompleteCheckoutSaleRequest(
-ProductManagementViewModels.cs:public sealed record ProductCatalogOptionViewModel(
-ProductManagementViewModels.cs:public sealed record ProductCreateFormViewModel(
-ProductManagementViewModels.cs:public sealed record ProductCreateOperationResult(
-ProductManagementViewModels.cs:public sealed record ProductCreateRequest(
-ProductManagementViewModels.cs:public sealed record ProductEditFormViewModel(
-ProductManagementViewModels.cs:public sealed record ProductEditOperationResult(
-ProductManagementViewModels.cs:public sealed record ProductEditRequest(
-ProductManagementViewModels.cs:public sealed record ProductManagementOperationResult(
-ProductManagementViewModels.cs:public sealed record ProductManagementRowViewModel(
-ProductManagementViewModels.cs:public sealed record ProductManagementViewModel(
-ProductWriteEdgeSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
-ProductWriteSmokeChecks.cs:private sealed record SeedIds(
-QaProductsSeedChecks.cs:private sealed record QaSeedProduct(
-ReadRepositoryInterfaces.cs:// Kirch: Reads the complete editable product record for safe edit workflows.
-Result.cs:public sealed record Error(string Code, string Message, ErrorType Type)
-SalesHistoryForm.cs:private sealed record SaleHistoryRow(
-SalesReadModels.cs:public sealed record PaymentReadModel(
-SalesReadModels.cs:public sealed record SaleDetailReadModel(
-SalesReadModels.cs:public sealed record SaleHistoryFilter(
-SalesReadModels.cs:public sealed record SaleHistoryItemReadModel(
-SalesReadModels.cs:public sealed record SaleItemDetailReadModel(
-SalesReadWriteIntegrationSmokeChecks.cs:private sealed record SalePackage(
-SalesReadWriteIntegrationSmokeChecks.cs:private sealed record SeedIds(
-SalesWriteEdgeSmokeChecks.cs:private sealed record SalePackage(
-SalesWriteEdgeSmokeChecks.cs:private sealed record SeedIds(
-SalesWriteSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId, string UnitName);
-SalrynAppLaunchModeResolver.cs:internal sealed record SalrynAppLaunchPlan(
-SalrynLocalHostRuntimeLifecycleHolder.cs:public sealed record SalrynLocalHostRuntimeLifecycleResult(
-SecurityReadModels.cs:public sealed record UserPermissionReadModel(
-SeedModels.cs:public sealed record FirstRunStoreDefaults(
-SeedModels.cs:public sealed record SeedBrand(
-SeedModels.cs:public sealed record SeedCategory(
-SeedModels.cs:public sealed record SeedPermission(
-SeedModels.cs:public sealed record SeedReceiptSequence(
-SeedModels.cs:public sealed record SeedRole(
-SeedModels.cs:public sealed record SeedUnit(
-ShellPresenter.cs:public sealed record ShellModule(
-ShellPresenter.cs:public sealed record ShellViewModel(
-SqliteInventoryWriteRepository.cs:private sealed record ProductStockState(
-SqliteSaleReadRepository.cs:private sealed record SaleHeader(
-SqliteSaleWriteRepository.cs:private sealed record ProductStockState(
-StoreHostDeploymentModels.cs:public sealed record StoreDeploymentProfile(
-StoreHostDeploymentModels.cs:public sealed record StoreHostEndpoint(
-StoreHostDeploymentModels.cs:public sealed record StoreHostIdentity(
-StoreHostDeploymentModels.cs:public sealed record StoreIdentity(
-StoreHostDeploymentModels.cs:public sealed record TerminalIdentity(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Composition\AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupProduct(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Composition\AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupRequest(string Barcode);
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Composition\AppLocalHostProductLookupGatewayContracts.cs:public sealed record AppLocalHostProductLookupResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Composition\SalrynLocalHostRuntimeLifecycleHolder.cs:public sealed record SalrynLocalHostRuntimeLifecycleResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutCompletionBoundary.cs:public sealed record CheckoutCompletionReadiness(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutSessionContext.cs:public sealed record CheckoutSessionContext(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutCompletionDryRunViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutCompletionReadinessViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutLineViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutPreparedProductViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutPresenterOperationResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutSaleSubmitGuardViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutSaleSubmitResultViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutTotalsViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Checkout\CheckoutViewModels.cs:public sealed record CheckoutViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Inventory\InventoryForm.cs:private sealed record LowStockRow(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Inventory\InventoryForm.cs:private sealed record MovementRow(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductCatalogOptionViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductCreateFormViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductCreateOperationResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductCreateRequest(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductEditFormViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductEditOperationResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductEditRequest(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductManagementOperationResult(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductManagementRowViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Products\ProductManagementViewModels.cs:public sealed record ProductManagementViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Sales\SalesHistoryForm.cs:private sealed record SaleHistoryRow(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Shell\ShellPresenter.cs:public sealed record ShellModule(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Shell\ShellPresenter.cs:public sealed record ShellViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Features\Shifts\CashierShiftGatePresenter.cs:public sealed record CashierShiftGateViewModel(
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\SalrynAppLaunchModeResolver.cs:internal sealed record SalrynAppLaunchPlan(
+C:\Users\kirch\Salryn\src\Salryn.Core\Common\Result.cs:public sealed record Error(string Code, string Message, ErrorType Type)
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record BackupHealthSnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record BackupPackageManifest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record MobileOwnerDashboardSnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record OwnerCashierSnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record OwnerInventorySnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Core\Continuity\BackupMobileReadinessModels.cs:public sealed record OwnerSalesSnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Core\Contracts\HostClientContracts.cs:public sealed record HostContractError(
+C:\Users\kirch\Salryn\src\Salryn.Core\Contracts\HostClientContracts.cs:public sealed record HostRequestContext(
+C:\Users\kirch\Salryn\src\Salryn.Core\Contracts\HostClientContracts.cs:public sealed record HostRequestEnvelope<TPayload>(
+C:\Users\kirch\Salryn\src\Salryn.Core\Contracts\HostClientContracts.cs:public sealed record HostResponseEnvelope<TPayload>(
+C:\Users\kirch\Salryn\src\Salryn.Core\Deployment\StoreHostDeploymentModels.cs:public sealed record StoreDeploymentProfile(
+C:\Users\kirch\Salryn\src\Salryn.Core\Deployment\StoreHostDeploymentModels.cs:public sealed record StoreHostEndpoint(
+C:\Users\kirch\Salryn\src\Salryn.Core\Deployment\StoreHostDeploymentModels.cs:public sealed record StoreHostIdentity(
+C:\Users\kirch\Salryn\src\Salryn.Core\Deployment\StoreHostDeploymentModels.cs:public sealed record StoreIdentity(
+C:\Users\kirch\Salryn\src\Salryn.Core\Deployment\StoreHostDeploymentModels.cs:public sealed record TerminalIdentity(
+C:\Users\kirch\Salryn\src\Salryn.Core\Hosting\HostBoundaryModels.cs:public sealed record HostBoundaryValidationIssue(
+C:\Users\kirch\Salryn\src\Salryn.Core\Hosting\HostBoundaryModels.cs:public sealed record HostBoundaryValidationResult(
+C:\Users\kirch\Salryn\src\Salryn.Core\Hosting\HostOperationRegistrationModels.cs:public sealed record HostOperationDescriptor(
+C:\Users\kirch\Salryn\src\Salryn.Core\Hosting\HostOperationRegistrationModels.cs:public sealed record HostOperationHandlerRegistration(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraft(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftAmounts(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftHeader(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftLine(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftPayment(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentSnapshotDraft.cs:public sealed record OfficialDocumentSnapshotDraftTaxMode(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentTaxBucketDraft.cs:public sealed record OfficialDocumentTaxBucketDraft(
+C:\Users\kirch\Salryn\src\Salryn.Core\Models\OfficialDocumentTaxBucketDraft.cs:public sealed record OfficialDocumentTaxBucketDraftBucket(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record BrandReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record CategoryReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record ProductDetailReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record ProductListItemReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record ProductLookupReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record ProductSearchFilter(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record SupplierReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\CatalogReadModels.cs:public sealed record UnitReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record AuditLogReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record CashierSessionReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record ErrorLogReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record LowStockProductReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record StockMovementFilter(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record StockMovementReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record StoreSettingsReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\InventorySystemReadModels.cs:public sealed record UserReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\PagingReadModels.cs:public sealed record PagedResult<T>(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\PagingReadModels.cs:public sealed record PageRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\PagingReadModels.cs:public sealed record SearchText(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SalesReadModels.cs:public sealed record PaymentReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SalesReadModels.cs:public sealed record SaleDetailReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SalesReadModels.cs:public sealed record SaleHistoryFilter(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SalesReadModels.cs:public sealed record SaleHistoryItemReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SalesReadModels.cs:public sealed record SaleItemDetailReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\ReadModels\SecurityReadModels.cs:public sealed record UserPermissionReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\Repositories\ReadRepositoryInterfaces.cs:// Kirch: Reads the complete editable product record for safe edit workflows.
+C:\Users\kirch\Salryn\src\Salryn.Core\Security\AuthenticationModels.cs:public sealed record AuthenticatedUserReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\Security\AuthenticationModels.cs:public sealed record FirstRunAdminSetupRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Security\AuthenticationModels.cs:public sealed record LoginRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Security\AuthenticationModels.cs:public sealed record LoginUserCredentialReadModel(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\CashierSessionService.cs:public sealed record CloseCashierSessionRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\CashierSessionService.cs:public sealed record ForceCloseCashierSessionRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\CashierSessionService.cs:public sealed record OpenCashierSessionRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\OfficialDocumentSnapshotDraftBuilder.cs:public sealed record OfficialDocumentSnapshotDraftBuildRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\OfficialDocumentSnapshotDraftBuilder.cs:public sealed record OfficialDocumentSnapshotDraftMachineProfileInput(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutApplicationService.cs:public sealed record PosCheckoutApplicationRequest(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutApplicationService.cs:public sealed record PosCheckoutLineInput(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutApplicationService.cs:public sealed record PosCheckoutPaymentInput(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftLine(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftLineInput(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftPayment(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftTotals(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutDraftTransactionBuilder.cs:public sealed record PosCheckoutDraftTransaction(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutProductPickerBoundary.cs:public sealed record PosCheckoutProductPick(
+C:\Users\kirch\Salryn\src\Salryn.Core\Services\PosCheckoutService.cs:public sealed record CompleteCheckoutSaleRequest(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Bootstrap\LocalHostHandlerBootstrapModels.cs:public sealed record LocalHostHandlerBootstrapResult(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Composition\LocalHostBootstrapCompositionModels.cs:public sealed record LocalHostBootstrapCompositionResult(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostBackupHealthRequest(Guid StoreId);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostBackupHealthResponse(bool IsHealthy);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostCloseCashierSessionRequest(Guid CashierSessionId);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostCloseCashierSessionResponse(bool Closed);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostCompleteSaleRequest(Guid DraftSaleId);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostCompleteSaleResponse(string ReceiptNumber);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostDailySalesSummaryRequest(DateOnly BusinessDate);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostDailySalesSummaryResponse(decimal GrossSales);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostLoginRequest(string Username, string DeviceKey);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostLoginResponse(Guid UserId, string DisplayName);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostOpenCashierSessionRequest(Guid CashierId);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostOpenCashierSessionResponse(Guid CashierSessionId);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostOperationContractDescriptor(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostProductLookupRequest(string BarcodeOrSku);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostProductLookupResponse(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostProductSearchRequest(string SearchText, int MaxResults);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Contracts\LocalHostOperationContractModels.cs:public sealed record LocalHostProductSearchResponse(int MatchCount);
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Readiness\LocalHostOperationSurfaceReadinessModels.cs:public sealed record LocalHostOperationSurfaceReadinessIssue(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Readiness\LocalHostOperationSurfaceReadinessModels.cs:public sealed record LocalHostOperationSurfaceReadinessReport(
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Runtime\LocalHostRuntimeModels.cs:public sealed record LocalHostRuntimeSnapshot(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Bootstrap\BootstrapModels.cs:public sealed record AdminBootstrapRequest(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Bootstrap\BootstrapModels.cs:public sealed record AdminBootstrapSummary(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Bootstrap\BootstrapModels.cs:public sealed record FirstRunStatus(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Initialization\DatabaseInitializationModels.cs:public sealed record DatabaseInitializationStatus(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Initialization\DatabaseInitializationModels.cs:public sealed record DatabaseInitializationSummary(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Repositories\Inventory\SqliteInventoryWriteRepository.cs:private sealed record ProductStockState(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Repositories\Sales\SqliteSaleReadRepository.cs:private sealed record SaleHeader(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Repositories\Sales\SqliteSaleWriteRepository.cs:private sealed record ProductStockState(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record FirstRunStoreDefaults(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedBrand(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedCategory(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedPermission(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedReceiptSequence(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedRole(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Seeding\SeedModels.cs:public sealed record SeedUnit(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Services\OfficialDocumentSequenceAllocationService.cs:private sealed record ActiveSequence(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Services\OfficialDocumentSequenceAllocationService.cs:public sealed record OfficialDocumentSequenceAllocation(
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Services\OfficialDocumentSequenceAllocationService.cs:public sealed record OfficialDocumentSequenceAllocationRequest(
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupProduct", "65L must add the product payload shell.");
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupRequest", "65L must add the request shell.");
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public sealed record AppLocalHostProductLookupResult", "65L must add the result shell.");
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase65ULocalHostRuntimeLifecycleAndRequestContextOwnershipPlanningSealChecks.cs:RequireContains(hostContractsText, "public sealed record HostRequestContext", "Host request context contract must remain.");
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase66G0AuthenticatedRoleIdPropagationChecks.cs:RequireContains(authModelsText, "public sealed record AuthenticatedUserReadModel", "AuthenticatedUserReadModel must remain the authentication result model.");
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase66G1LocalHostRuntimeLifecycleActivationChecks.cs:RequireContains(lifecycleText, "public sealed record SalrynLocalHostRuntimeLifecycleResult", "66G1 must add lifecycle result record.");
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\DevelopmentPreLaunchSeedChecks.cs:private sealed record DevSeedProduct(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\DevelopmentPreLaunchSeedChecks.cs:private sealed record FirstRunStatusSummary(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\InventoryWriteEdgeSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\InventoryWriteSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\PosCheckoutApplicationRepositorySmokeChecks.cs:private sealed record SeedIds(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\PosCheckoutRepositoryIntegrationSmokeChecks.cs:private sealed record SalePackage(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\PosCheckoutRepositoryIntegrationSmokeChecks.cs:private sealed record SeedIds(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\ProductWriteEdgeSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId);
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\ProductWriteSmokeChecks.cs:private sealed record SeedIds(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\QaProductsSeedChecks.cs:private sealed record QaSeedProduct(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\SalesReadWriteIntegrationSmokeChecks.cs:private sealed record SalePackage(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\SalesReadWriteIntegrationSmokeChecks.cs:private sealed record SeedIds(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\SalesWriteEdgeSmokeChecks.cs:private sealed record SalePackage(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\SalesWriteEdgeSmokeChecks.cs:private sealed record SeedIds(
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\SalesWriteSmokeChecks.cs:private sealed record SeedIds(Guid CategoryId, Guid BrandId, Guid UnitId, string UnitName);

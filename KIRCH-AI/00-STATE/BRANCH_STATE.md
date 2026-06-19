@@ -6,13 +6,13 @@ Branch:
 KIRCH-APP-SHELL-PERMISSION-ROUTING
 
 HEAD:
-8bb928625f07c83d1d5242785afbecc9cf0fbcf6
+79510aa6419cbb6c9c2f3daf9eb58b6cf1c8f073
 
 Latest Commit:
-Add electronic journal schema hardening
+Refresh KIRCH-AI evidence layer
 
 Working Tree:
 Dirty
 
 Verified:
-2026-06-19 12:50:01
+2026-06-19 12:54:30
