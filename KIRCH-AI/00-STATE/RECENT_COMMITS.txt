@@ -1,3 +1,4 @@
+0d1abd4 Automate KIRCH-AI handoffs and compliance state
 d08d683 Add KIRCH-AI audit automation
 79510aa Refresh KIRCH-AI evidence layer
 8bb9286 Add electronic journal schema hardening
@@ -17,4 +18,3 @@ f7b1984 Add RMO official sequence schema foundation
 c869a0d Dedupe RMO machine profile strict guards
 256f337 Add strict comments to RMO machine profile schema
 9ee5fa6 Add RMO machine profile schema
-d817e67 Add RMO 24-2023 compliance matrix guardrails

@@ -1,0 +1,6 @@
+ M .gitignore
+ M KIRCH-AI/00-STATE/BRANCH_STATE.md
+ M KIRCH-AI/00-STATE/RECENT_COMMITS.txt
+ M KIRCH-AI/04-HANDOFFS/CURRENT_HANDOFF.md
+ M scripts/ai/Invoke-KirchAiAudit.ps1
+?? Refresh-KirchAI.ps1

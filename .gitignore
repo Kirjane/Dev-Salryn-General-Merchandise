@@ -32,3 +32,6 @@ desktop.ini
 # Salryn local development databases
 .salryn-dev/
 .salryn-smoke/
+KIRCH-AI/00-STATE/SESSION_STATE.md
+KIRCH-AI/00-STATE/*.runtime.md
+KIRCH-AI/00-STATE/*.session.md

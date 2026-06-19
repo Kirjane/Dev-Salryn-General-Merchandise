@@ -1,0 +1,103 @@
+d08d683 Add KIRCH-AI audit automation
+8bb9286 Add electronic journal schema hardening
+128fa9b Add electronic journal database risk audit
+c04d496 Add electronic journal schema foundation
+72e7b6f Add electronic journal schema planning
+421f30f Repair electronic journal planning boundary guards
+1abafd5 Add electronic journal planning guardrails
+92491b5 Repair C05 tax bucket validation handoff guard
+09bc91d Add C05 tax bucket draft validation
+64f73dc Add C05 tax bucket draft contracts
+fbef7d6 Add official document snapshot draft builder
+9fb3033 Add official document snapshot draft contracts
+41f5462 Repair RMO official sequence allocation smoke
+bc9f221 Add RMO official sequence allocation service
+f7b1984 Add RMO official sequence schema foundation
+256f337 Add strict comments to RMO machine profile schema
+9ee5fa6 Add RMO machine profile schema
+d817e67 Add RMO 24-2023 compliance matrix guardrails
+d0f2510 Add QA product seed handoff
+74b1623 Add stable v1 QA handoff
+8c2f0ec Repair checkout 768p action visibility
+3d26b3a Add dev database prelaunch seed
+6153f9e Add UI workflow readiness guards
+e61bb22 Add MVP business flow database smoke
+a5b1d50 Add development app launch mode
+9edca26 Add WinForms developer guide comments
+2a336fe Add MVP skeleton UI
+918c697 Add checkout Local Host database smoke
+d52548e Add checkout Local Host lookup smoke
+5974b1a Add checkout Local Host product search boundary
+9609322 Add controlled Local Host runtime lifecycle activation
+a46c2c6 Add Local Host runtime lifecycle holder shell
+322f669 Seal Local Host lifecycle and request context ownership plan
+59f5cd3 Add App Local Host product lookup dispatch bridge
+5760b29 Add holder-aware adapter constructor boundary shell
+f38c099 Add holder-aware gateway wiring planning seal
+070c624 Seal app local host product lookup gateway adapter shell behavior
+521e5ac Add app local host product lookup gateway adapter shell
+2469bc2 Add app local host product lookup gateway contract shell
+e9f326a Seal app local host holder startup wiring readiness
+fbe1f7b Seal app local host composition holder readiness
+303da52 Add app local host composition holder slice
+f4f5c3d Seal app local host composition readiness
+c8bf0d6 Add app local host composition reference slice
+709cd61 Seal local host product lookup composition readiness
+9718018 Add local host product lookup composition slice
+7260049 Add local host product lookup runtime registration
+5a344ac Add local host product lookup handler foundation
+5c66e22 Seal local host operation surface readiness
+c8b0597 Add local host bootstrap composition smoke
+390535a Add local host handler registration bootstrap
+421b495 Add local host operation contract mapping
+093d41b Add local host request dispatch skeleton
+5bed1ec Add local host runtime foundation
+544ded1 Seal host boundary architecture checkpoint
+8e0bbb7 Add descriptor aware host boundary validation
+229db19 Add host operation descriptor registration
+9fbb4cb Add host boundary validation foundation
+806355d Add backup and mobile snapshot readiness models
+12e3527 Add host client contract boundary
+dafdc9a Add adaptive store deployment model
+bf7b637 Add adaptive store host architecture proposal
+2000598 Add product edit detail foundation
+0f41232 Add product create workflow
+a2b55eb Add product management UI foundation
+0c6df3c Add checkout completion dry run
+362b2fd Add checkout receipt number readiness
+df985cb Add cashier shift gate
+17f59db Add first-run admin login bootstrap
+db7d2c6 Add app shell permission routing
+bed297e Add POS checkout read-only product search presenter boundary
+a2937b5 Add frontend handoff documentation for Paras
+0671620 Add POS checkout UI presenter viewmodel boundary
+db08df8 Add POS checkout UI shell
+ade74ac Add POS checkout product picker repository integration smoke
+72a388c Add POS checkout product picker boundary
+cc6558e Add POS checkout draft transaction builder
+4b1eee3 Add POS checkout application repository smoke
+208d1cf Add POS checkout application boundary
+7ead958 Add POS checkout repository integration smoke
+a56a35f Add POS checkout session enforcement foundation
+c6c8a8a Add phase 1 to 31 repo-wide smoke audit
+70af327 Add cashier session service layer foundation
+c9539de Add cashier session read write integration smoke
+84ba6b5 Add cashier session write edge smoke checks
+360daca Add cashier session write repository foundation
+63808fc Add sales read write integration smoke
+8a0e936 Add sales write repository smoke test
+d10b0f9 Add sales write repository foundation
+eab1cfc Add inventory write repository smoke test
+41c8c7c Add inventory write repository foundation
+0840ece Add product write repository smoke test
+6e67e41 Add product write repository foundation
+2fa74ca Add system user and store read repositories
+0583304 Add SQLite sales and inventory read repositories
+69617d6 Add SQLite repository implementation foundation
+665cb84 Add repository contracts and read models
+fee9b1b Add infrastructure smoke test tool
+01cefd6 Add database initialization orchestrator
+391ee56 Add first-run bootstrap foundation
+49d23c8 Add default seed data foundation
+95e2d8e Add initial database migration schema
+2f353ec Add SQLite infrastructure foundation
