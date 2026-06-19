@@ -35,3 +35,7 @@ desktop.ini
 KIRCH-AI/00-STATE/SESSION_STATE.md
 KIRCH-AI/00-STATE/*.runtime.md
 KIRCH-AI/00-STATE/*.session.md
+KIRCH-AI/SESSION.md
+KIRCH-AI/*.session.md
+KIRCH-AI/*.runtime.md
+KIRCH-AI/.last_head
