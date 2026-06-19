@@ -39,3 +39,5 @@ KIRCH-AI/SESSION.md
 KIRCH-AI/*.session.md
 KIRCH-AI/*.runtime.md
 KIRCH-AI/.last_head
+
+Refresh-KirchAI.ps1
