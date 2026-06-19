@@ -1,3 +1,0 @@
-Branch: KIRCH-APP-SHELL-PERMISSION-ROUTING
-HEAD: 7689406a57ffe6041e7ae4315879045d1bb2e346
-Commit: Harden KIRCH-AI evidence infrastructure
