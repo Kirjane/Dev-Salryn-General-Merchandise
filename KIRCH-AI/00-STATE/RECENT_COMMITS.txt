@@ -1,0 +1,20 @@
+8bb9286 Add electronic journal schema hardening
+128fa9b Add electronic journal database risk audit
+c04d496 Add electronic journal schema foundation
+72e7b6f Add electronic journal schema planning
+421f30f Repair electronic journal planning boundary guards
+1abafd5 Add electronic journal planning guardrails
+92491b5 Repair C05 tax bucket validation handoff guard
+09bc91d Add C05 tax bucket draft validation
+64f73dc Add C05 tax bucket draft contracts
+fbef7d6 Add official document snapshot draft builder
+9fb3033 Add official document snapshot draft contracts
+41f5462 Repair RMO official sequence allocation smoke
+bc9f221 Add RMO official sequence allocation service
+f7b1984 Add RMO official sequence schema foundation
+c869a0d Dedupe RMO machine profile strict guards
+256f337 Add strict comments to RMO machine profile schema
+9ee5fa6 Add RMO machine profile schema
+d817e67 Add RMO 24-2023 compliance matrix guardrails
+d0f2510 Add QA product seed handoff
+74b1623 Add stable v1 QA handoff

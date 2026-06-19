@@ -1,0 +1,2 @@
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Salryn.Tests.csproj
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Salryn.Tests.csproj

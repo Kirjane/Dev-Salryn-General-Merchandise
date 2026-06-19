@@ -1,0 +1,9 @@
+C:\Users\kirch\Salryn\Salryn.sln
+C:\Users\kirch\Salryn\src\Salryn.App.WinForms\Salryn.App.WinForms.csproj
+C:\Users\kirch\Salryn\src\Salryn.Core\Salryn.Core.csproj
+C:\Users\kirch\Salryn\src\Salryn.Host.Local\Salryn.Host.Local.csproj
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Salryn.Infrastructure.csproj
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Salryn.Tests.csproj
+C:\Users\kirch\Salryn\tools\Salryn.Tools.CheckoutLocalHostSmoke\Salryn.Tools.CheckoutLocalHostSmoke.csproj
+C:\Users\kirch\Salryn\tools\Salryn.Tools.CoreSmoke\Salryn.Tools.CoreSmoke.csproj
+C:\Users\kirch\Salryn\tools\Salryn.Tools.InfrastructureSmoke\Salryn.Tools.InfrastructureSmoke.csproj

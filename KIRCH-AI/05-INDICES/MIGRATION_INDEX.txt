@@ -1,0 +1,7 @@
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\BirElectronicJournalSchemaHardeningMigration.cs
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\BirElectronicJournalSchemaMigration.cs
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\BirMachineProfileSchemaMigration.cs
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\BirOfficialDocumentSequenceSchemaMigration.cs
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\InitialSchemaMigration.cs
+C:\Users\kirch\Salryn\src\Salryn.Infrastructure\Data\Migrations\MigrationRunner.cs
+C:\Users\kirch\Salryn\tests\Salryn.Tests\Phase6MigrationSchemaCompileChecks.cs

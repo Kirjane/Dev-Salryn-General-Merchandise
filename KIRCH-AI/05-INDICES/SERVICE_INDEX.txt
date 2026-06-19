@@ -1,0 +1,41 @@
+AppLocalHostProductLookupGatewayContracts.cs:public interface IAppLocalHostProductLookupGateway
+AuthenticationService.cs:public interface IAuthenticationService
+CashierSessionService.cs:public interface ICashierSessionService
+CheckoutCompletionBoundary.cs:public interface ICheckoutCompletionBoundary
+CheckoutProductSearchBoundary.cs:public interface ICheckoutProductSearchBoundary
+CheckoutReceiptNumberBoundary.cs:public interface ICheckoutReceiptNumberBoundary
+HostBoundaryModels.cs:public interface IHostOperationDispatcher
+HostBoundaryModels.cs:public interface IHostRequestBoundaryValidator
+HostOperationRegistrationModels.cs:public interface IHostOperationHandler<TPayload, TResponse>
+LocalHostRuntimeModels.cs:public interface ILocalHostRuntime
+MigrationRunner.cs:public interface IDatabaseMigration
+OfficialDocumentSequenceAllocationService.cs:public interface IOfficialDocumentSequenceAllocationService
+Pbkdf2PasswordHasher.cs:public interface IPasswordHasher
+Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "65L must add the planned gateway contract.");
+Phase65LAppLocalHostHolderConsumptionAdapterContractShellChecks.cs:RequireNotContains(phase65KCheckText, "\"interface IAppLocalHostProductLookupGateway\"", "65K must no longer forbid the contract interface after 65L.");
+Phase65MAppLocalHostHolderConsumptionAdapterImplementationShellChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "65L contract must remain.");
+Phase65NAppLocalHostProductLookupGatewayAdapterShellBehaviorSealChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "65L gateway contract must remain.");
+Phase65OAppServicesGatewayRegistrationBoundaryPlanningChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "Gateway contract must remain.");
+Phase65PPassiveAppServicesGatewayExposureChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "Gateway contract must remain.");
+Phase65QHolderAwareGatewayWiringPlanningChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "Gateway contract must remain.");
+Phase65RHolderAwareAdapterConstructorBoundaryShellChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "Gateway contract must remain.");
+Phase65TAppLocalHostProductLookupDispatchBridgeChecks.cs:RequireContains(contractText, "public interface IAppLocalHostProductLookupGateway", "Gateway contract must remain.");
+PosCheckoutApplicationService.cs:public interface IPosCheckoutApplicationService
+PosCheckoutService.cs:public interface IPosCheckoutService
+ReadRepositoryInterfaces.cs:public interface IAuditReadRepository
+ReadRepositoryInterfaces.cs:public interface IAuthenticationRepository
+ReadRepositoryInterfaces.cs:public interface ICashierSessionReadRepository
+ReadRepositoryInterfaces.cs:public interface ICatalogReadRepository
+ReadRepositoryInterfaces.cs:public interface IErrorLogReadRepository
+ReadRepositoryInterfaces.cs:public interface IInventoryReadRepository
+ReadRepositoryInterfaces.cs:public interface IProductReadRepository
+ReadRepositoryInterfaces.cs:public interface ISaleReadRepository
+ReadRepositoryInterfaces.cs:public interface IStoreSettingsReadRepository
+ReadRepositoryInterfaces.cs:public interface IUserPermissionReadRepository
+ReadRepositoryInterfaces.cs:public interface IUserReadRepository
+WriteRepositoryInterfaces.cs:public interface IAuditWriteRepository
+WriteRepositoryInterfaces.cs:public interface ICashierSessionWriteRepository
+WriteRepositoryInterfaces.cs:public interface IErrorLogWriteRepository
+WriteRepositoryInterfaces.cs:public interface IInventoryWriteRepository
+WriteRepositoryInterfaces.cs:public interface IProductWriteRepository
+WriteRepositoryInterfaces.cs:public interface ISaleWriteRepository
