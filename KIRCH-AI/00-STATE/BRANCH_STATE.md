@@ -6,13 +6,13 @@ Branch:
 KIRCH-APP-SHELL-PERMISSION-ROUTING
 
 HEAD:
-79510aa6419cbb6c9c2f3daf9eb58b6cf1c8f073
+d08d6837e6715afc4ad36d0906fc7308a27e8876
 
 Latest Commit:
-Refresh KIRCH-AI evidence layer
+Add KIRCH-AI audit automation
 
 Working Tree:
 Dirty
 
 Verified:
-2026-06-19 12:54:30
+2026-06-19 13:00:05
