@@ -3,215 +3,201 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R] /Count 11 >>
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] /Count 10 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 597 >>
+<< /Length 773 >>
 stream
-BT /F1 18 Tf 54 728 Td (Salryn Workflow Architecture) Tj ET
-BT /F1 10 Tf 54 698 Td (Continuity Pack - 2026-07-02) Tj ET
-BT /F1 10 Tf 54 678 Td (Repo: Kirch-Nairu/Salryn) Tj ET
-BT /F1 10 Tf 54 658 Td (Stable Sandbox: 6e7444b93897b2414b9b203e378b464c17b3a0b2) Tj ET
-BT /F1 10 Tf 54 638 Td (Current Freehand Candidate: 6c8f67b7b6f8860604ede7ec5413f9de741743b8) Tj ET
-BT /F1 10 Tf 54 618 Td (Purpose: make a new maintainer, Freehand writer, or Codex session start from repo truth) Tj ET
-BT /F1 10 Tf 54 604 Td (instead of chat drift.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 1) Tj ET
+BT /F1 18 Tf 54 728 Td (Salryn General Workflow Architecture) Tj ET
+BT /F1 10 Tf 54 698 Td (Reusable continuity doctrine for maintainer, remote writer, local verifier, and IDE) Tj ET
+BT /F1 10 Tf 54 682 Td (assistant sessions.) Tj ET
+BT /F1 10 Tf 54 658 Td (This PDF is intentionally general-purpose. It does not store current SHAs, active) Tj ET
+BT /F1 10 Tf 54 642 Td (candidate state, or temporary decisions.) Tj ET
+BT /F1 10 Tf 54 618 Td (Current state belongs in a separate dated maintainer handoff.) Tj ET
+BT /F1 10 Tf 54 594 Td (Core idea: general doctrine stays stable; current handoff changes per milestone; GitHub) Tj ET
+BT /F1 10 Tf 54 578 Td (branch truth overrides chat memory.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 1) Tj ET
 endstream
 endobj
 5 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
 endobj
 6 0 obj
-<< /Length 674 >>
+<< /Length 608 >>
 stream
-BT /F1 18 Tf 54 728 Td (1. Boot Rule) Tj ET
-BT /F1 10 Tf 54 698 Td (A new session must read the continuity summary, actor JSON, and this architecture PDF.) Tj ET
-BT /F1 10 Tf 54 678 Td (Then it must fetch KIRCH-SANDBOX and KIRCH-FREEHAND from GitHub and compare branches.) Tj ET
-BT /F1 10 Tf 54 658 Td (No handoff or promotion advice should be given before stating Sandbox SHA, Freehand SHA,) Tj ET
-BT /F1 10 Tf 54 644 Td (ahead/behind, last stable milestone, current candidate, and next safe action.) Tj ET
-BT /F1 10 Tf 54 624 Td (This prevents the chat from inventing state or carrying stale assumptions.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 2) Tj ET
+BT /F1 18 Tf 54 728 Td (1. Session Boot Model) Tj ET
+BT /F1 10 Tf 54 698 Td (A new session must not start from memory alone.) Tj ET
+BT /F1 10 Tf 54 674 Td (Read the general continuity guide, actor/workflow JSON, and this architecture PDF.) Tj ET
+BT /F1 10 Tf 54 650 Td (Then read the latest current maintainer handoff.) Tj ET
+BT /F1 10 Tf 54 626 Td (After that, fetch the stable and candidate branches from GitHub and compare them.) Tj ET
+BT /F1 10 Tf 54 602 Td (State the source stamp before giving advice or writing a task.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 2) Tj ET
 endstream
 endobj
 7 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
 endobj
 8 0 obj
-<< /Length 624 >>
+<< /Length 678 >>
 stream
 BT /F1 18 Tf 54 728 Td (2. Branch Model) Tj ET
-BT /F1 10 Tf 54 698 Td (KIRCH-SANDBOX is stable. It is not a playground.) Tj ET
-BT /F1 10 Tf 54 678 Td (KIRCH-FREEHAND is the candidate branch for remote writing and local repair.) Tj ET
-BT /F1 10 Tf 54 658 Td (Freehand writes candidate work. Codex or Kirch verifies locally. Kirch promotes by clean) Tj ET
-BT /F1 10 Tf 54 644 Td (squash only after GO.) Tj ET
-BT /F1 10 Tf 54 624 Td (After promotion, Freehand is force-with-lease reset to Sandbox so the next batch starts) Tj ET
-BT /F1 10 Tf 54 610 Td (clean.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 3) Tj ET
+BT /F1 10 Tf 54 698 Td (The stable branch is the verified baseline and should not be used as a playground.) Tj ET
+BT /F1 10 Tf 54 674 Td (The candidate branch is where remote writers and local repair agents work.) Tj ET
+BT /F1 10 Tf 54 650 Td (Promotion should preserve the final tree but avoid importing noisy candidate history) Tj ET
+BT /F1 10 Tf 54 634 Td (when possible.) Tj ET
+BT /F1 10 Tf 54 610 Td (After promotion, reset the candidate branch back to the stable baseline unless) Tj ET
+BT /F1 10 Tf 54 594 Td (explicitly instructed otherwise.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 3) Tj ET
 endstream
 endobj
 9 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
 endobj
 10 0 obj
-<< /Length 752 >>
+<< /Length 699 >>
 stream
 BT /F1 18 Tf 54 728 Td (3. Actor Boundaries) Tj ET
-BT /F1 10 Tf 54 698 Td (Maintainer chat: plan, audit, detect drift, write narrow handoffs. It does not claim) Tj ET
-BT /F1 10 Tf 54 684 Td (verification.) Tj ET
-BT /F1 10 Tf 54 664 Td (Freehand remote writer: writes to KIRCH-FREEHAND only and never touches Sandbox.) Tj ET
-BT /F1 10 Tf 54 644 Td (Codex: local verifier and narrow repair agent. It may run tests and smokes. It does not) Tj ET
-BT /F1 10 Tf 54 630 Td (promote unless Kirch says so.) Tj ET
-BT /F1 10 Tf 54 610 Td (Cursor: local IDE assistant. It must follow the same branch and verification rules.) Tj ET
-BT /F1 10 Tf 54 590 Td (Kirch: final decision-maker and promoter.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 4) Tj ET
+BT /F1 10 Tf 54 698 Td (Owner/operator: final decision-maker and promotion authority.) Tj ET
+BT /F1 10 Tf 54 674 Td (Maintainer chat: planner, reviewer, drift detector, and handoff writer.) Tj ET
+BT /F1 10 Tf 54 650 Td (Remote code writer: writes scoped candidate changes only; never claims local) Tj ET
+BT /F1 10 Tf 54 634 Td (verification.) Tj ET
+BT /F1 10 Tf 54 610 Td (Local verifier or repair agent: runs build, tests, smokes, and narrow repairs.) Tj ET
+BT /F1 10 Tf 54 586 Td (Local IDE assistant: edits local files under the same branch and scope discipline.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 4) Tj ET
 endstream
 endobj
 11 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 10 0 R >>
 endobj
 12 0 obj
-<< /Length 724 >>
+<< /Length 632 >>
 stream
-BT /F1 18 Tf 54 728 Td (4. Runtime Architecture) Tj ET
-BT /F1 10 Tf 54 698 Td (Operator UX target is src/Salryn.App.Web: React, TypeScript, Vite, Tailwind, TanStack Query.) Tj ET
-BT /F1 10 Tf 54 678 Td (Local API target is src/Salryn.Api.Local, default bound to 127.0.0.1.) Tj ET
-BT /F1 10 Tf 54 658 Td (Native host is src/Salryn.Desktop.WebView, a WebView2 shell for the React frontend.) Tj ET
-BT /F1 10 Tf 54 638 Td (Do not add new operator UX under src/Salryn.App.WinForms/Features/RemoteClient.) Tj ET
-BT /F1 10 Tf 54 618 Td (App.WinForms may contain existing runtime/composition support, not new remote operator) Tj ET
-BT /F1 10 Tf 54 604 Td (screens.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 5) Tj ET
+BT /F1 18 Tf 54 728 Td (4. Promotion Gate) Tj ET
+BT /F1 10 Tf 54 698 Td (Do not promote merely because build passed.) Tj ET
+BT /F1 10 Tf 54 674 Td (A candidate needs branch truth, local verification, architecture review, issue) Tj ET
+BT /F1 10 Tf 54 658 Td (classification, and owner risk acceptance.) Tj ET
+BT /F1 10 Tf 54 634 Td (Must-fix issues block promotion.) Tj ET
+BT /F1 10 Tf 54 610 Td (Cheap known issues should usually be fixed before promotion.) Tj ET
+BT /F1 10 Tf 54 586 Td (Future-scope gaps may be deferred only when named explicitly.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 5) Tj ET
 endstream
 endobj
 13 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 12 0 R >>
 endobj
 14 0 obj
-<< /Length 698 >>
+<< /Length 606 >>
 stream
-BT /F1 18 Tf 54 728 Td (5. LAN Authority Doctrine) Tj ET
-BT /F1 10 Tf 54 698 Td (Store Host owns database access, official sequence allocation, journal writes, backup) Tj ET
-BT /F1 10 Tf 54 684 Td (authority, terminal registry, and remote transport gate.) Tj ET
-BT /F1 10 Tf 54 664 Td (Clients must not open shared SQLite, see DB paths, write journal entries, allocate official) Tj ET
-BT /F1 10 Tf 54 650 Td (sequences, or perform business mutations.) Tj ET
-BT /F1 10 Tf 54 630 Td (Handshake proves identity only. It does not grant checkout, admin, inventory, backup, or) Tj ET
-BT /F1 10 Tf 54 616 Td (official-document authority.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 6) Tj ET
+BT /F1 18 Tf 54 728 Td (5. Study-Only Gate) Tj ET
+BT /F1 10 Tf 54 698 Td (Study-only means no production code, no tests, no smokes, no implementation, and no) Tj ET
+BT /F1 10 Tf 54 682 Td (feature commit.) Tj ET
+BT /F1 10 Tf 54 658 Td (Only create or update the assigned study document, then stop.) Tj ET
+BT /F1 10 Tf 54 634 Td (Use explicit wording: STUDY-ONLY TASK. Do not implement. Stop after study report.) Tj ET
+BT /F1 10 Tf 54 610 Td (Do not rely on the phrase 'study first' when the desired output is only analysis.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 6) Tj ET
 endstream
 endobj
 15 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 14 0 R >>
 endobj
 16 0 obj
-<< /Length 559 >>
+<< /Length 665 >>
 stream
-BT /F1 18 Tf 54 728 Td (6. LAN Stable State) Tj ET
-BT /F1 10 Tf 54 698 Td (Stable through LAN-M8 on Sandbox 6e7444b.) Tj ET
-BT /F1 10 Tf 54 678 Td (LAN-M7 added safe remote read-only client and fixed composition/gate boundaries.) Tj ET
-BT /F1 10 Tf 54 658 Td (LAN-M8 corrected the frontend target to React/WebView and added the remote read-only web) Tj ET
-BT /F1 10 Tf 54 644 Td (shell.) Tj ET
-BT /F1 10 Tf 54 624 Td (The earlier WinForms LAN-M8 direction was wrong and must not be repeated.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 7) Tj ET
+BT /F1 18 Tf 54 728 Td (6. Architecture Boundary Model) Tj ET
+BT /F1 10 Tf 54 698 Td (Every handoff must state the UI target, API boundary, runtime/host boundary, storage) Tj ET
+BT /F1 10 Tf 54 682 Td (owner, and mutation authority.) Tj ET
+BT /F1 10 Tf 54 658 Td (Do not infer architecture from memory. Read the repository first.) Tj ET
+BT /F1 10 Tf 54 634 Td (Clients should not bypass approved host or API boundaries.) Tj ET
+BT /F1 10 Tf 54 610 Td (If a task crosses UI, API, storage, or compliance boundaries, split it or state the risk) Tj ET
+BT /F1 10 Tf 54 594 Td (explicitly.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 7) Tj ET
 endstream
 endobj
 17 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 16 0 R >>
 endobj
 18 0 obj
-<< /Length 774 >>
+<< /Length 745 >>
 stream
-BT /F1 18 Tf 54 728 Td (7. Current Candidate) Tj ET
-BT /F1 10 Tf 54 698 Td (KIRCH-FREEHAND 6c8f67b contains an accidental full implementation of LAN-M9 through LAN-M13.) Tj ET
-BT /F1 10 Tf 54 678 Td (It was supposed to be study-only first, but the task wording allowed implementation after) Tj ET
-BT /F1 10 Tf 54 664 Td (study.) Tj ET
-BT /F1 10 Tf 54 644 Td (The candidate passed one local verification run, including .NET build, tests, CoreSmoke,) Tj ET
-BT /F1 10 Tf 54 630 Td (infrastructure smokes, remote-readonly-lan-usability, and npm build.) Tj ET
-BT /F1 10 Tf 54 610 Td (It still requires Codex audit, narrow fixes if needed, and GO or NO-GO before Sandbox) Tj ET
-BT /F1 10 Tf 54 596 Td (promotion.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 8) Tj ET
+BT /F1 18 Tf 54 728 Td (7. Data Authority Model) Tj ET
+BT /F1 10 Tf 54 698 Td (For POS or LAN work, host authority is central.) Tj ET
+BT /F1 10 Tf 54 674 Td (The host owns database access, sequence allocation, journal writes, backup authority,) Tj ET
+BT /F1 10 Tf 54 658 Td (terminal registry, and remote transport gates.) Tj ET
+BT /F1 10 Tf 54 634 Td (Clients must not open shared database files, see database paths, allocate official) Tj ET
+BT /F1 10 Tf 54 618 Td (sequences, or write official journals.) Tj ET
+BT /F1 10 Tf 54 594 Td (Authentication or pairing proves identity; it does not automatically grant mutation) Tj ET
+BT /F1 10 Tf 54 578 Td (authority.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 8) Tj ET
 endstream
 endobj
 19 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 18 0 R >>
 endobj
 20 0 obj
-<< /Length 753 >>
+<< /Length 690 >>
 stream
-BT /F1 18 Tf 54 728 Td (8. Safety Gates) Tj ET
-BT /F1 10 Tf 54 698 Td (Always run git diff --check, dotnet build, dotnet test, CoreSmoke, and the full) Tj ET
-BT /F1 10 Tf 54 684 Td (infrastructure smoke ladder relevant to the current batch.) Tj ET
-BT /F1 10 Tf 54 664 Td (For React/WebView work, also run npm install and npm run build in src/Salryn.App.Web.) Tj ET
-BT /F1 10 Tf 54 644 Td (Never treat RMO engineering candidate smoke as legal certification. It is only a technical) Tj ET
-BT /F1 10 Tf 54 630 Td (gate.) Tj ET
-BT /F1 10 Tf 54 610 Td (Never promote a candidate with drift, unknown remote writer pushes, or missing smoke command) Tj ET
-BT /F1 10 Tf 54 596 Td (registration.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 9) Tj ET
+BT /F1 18 Tf 54 728 Td (8. Verification Model) Tj ET
+BT /F1 10 Tf 54 698 Td (Start with git fetch, branch switch, fast-forward pull, clean worktree check, rev-parse,) Tj ET
+BT /F1 10 Tf 54 682 Td (ahead/behind, and diff check.) Tj ET
+BT /F1 10 Tf 54 658 Td (Then run project-specific build and tests.) Tj ET
+BT /F1 10 Tf 54 634 Td (Run every existing relevant smoke and every new smoke introduced by the candidate.) Tj ET
+BT /F1 10 Tf 54 610 Td (For web work, run package install and production build.) Tj ET
+BT /F1 10 Tf 54 586 Td (A smoke command present in source but not invokable is not valid coverage.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 9) Tj ET
 endstream
 endobj
 21 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 20 0 R >>
 endobj
 22 0 obj
-<< /Length 508 >>
+<< /Length 884 >>
 stream
-BT /F1 18 Tf 54 728 Td (9. Study-Only Rule) Tj ET
-BT /F1 10 Tf 54 698 Td (Study-only must mean: no production code, no tests, no smokes, no implementation, and no) Tj ET
-BT /F1 10 Tf 54 684 Td (feature commit.) Tj ET
-BT /F1 10 Tf 54 664 Td (Only create or update the study document, then stop and wait for Kirch approval.) Tj ET
-BT /F1 10 Tf 54 644 Td (The M9-M13 accidental implementation exists because this rule was not explicit enough.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 10) Tj ET
+BT /F1 18 Tf 54 728 Td (9. Reporting Model) Tj ET
+BT /F1 10 Tf 54 698 Td (Maintainer reports should include source stamp, current state, drift/risk, decision, and) Tj ET
+BT /F1 10 Tf 54 682 Td (next exact action.) Tj ET
+BT /F1 10 Tf 54 658 Td (Remote writer reports should include source stamp, implementation summary, files) Tj ET
+BT /F1 10 Tf 54 642 Td (changed, scope confirmation, deferred items, and local verification disclaimer.) Tj ET
+BT /F1 10 Tf 54 618 Td (Verifier reports should include verification results, code review findings, fixes) Tj ET
+BT /F1 10 Tf 54 602 Td (applied, rating if requested, and GO/NO-GO.) Tj ET
+BT /F1 10 Tf 54 578 Td (Never claim certification, accreditation, legal compliance, or production approval from) Tj ET
+BT /F1 10 Tf 54 562 Td (an engineering smoke pass.) Tj ET
+BT /F1 8 Tf 54 28 Td (Salryn General Workflow Architecture - page 10) Tj ET
 endstream
 endobj
 23 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 22 0 R >>
 endobj
-24 0 obj
-<< /Length 687 >>
-stream
-BT /F1 18 Tf 54 728 Td (10. Forbidden Work Without Explicit Scope) Tj ET
-BT /F1 10 Tf 54 698 Td (No remote checkout, sales mutation, inventory mutation, product mutation, admin mutation,) Tj ET
-BT /F1 10 Tf 54 684 Td (backup mutation, client journal writes, client sequence allocation, shared SQLite, 0.0.0.0) Tj ET
-BT /F1 10 Tf 54 670 Td (bind, default LAN bind, QR pairing, discovery, mobile/cloud endpoint, BIR certification) Tj ET
-BT /F1 10 Tf 54 656 Td (claim, or full RMO compliance claim.) Tj ET
-BT /F1 10 Tf 54 636 Td (Do not start LAN-M14 or RMO repair until the current M9-M13 candidate has a Codex decision.) Tj ET
-BT /F1 8 Tf 54 28 Td (Salryn Continuity Pack - page 11) Tj ET
-endstream
-endobj
-25 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 24 0 R >>
-endobj
 xref
-0 26
+0 24
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000184 00000 n 
-0000000254 00000 n 
-0000000902 00000 n 
-0000001028 00000 n 
-0000001753 00000 n 
-0000001879 00000 n 
-0000002554 00000 n 
-0000002680 00000 n 
-0000003484 00000 n 
-0000003612 00000 n 
-0000004388 00000 n 
-0000004516 00000 n 
-0000005266 00000 n 
-0000005394 00000 n 
-0000006005 00000 n 
-0000006133 00000 n 
-0000006959 00000 n 
-0000007087 00000 n 
-0000007892 00000 n 
-0000008020 00000 n 
-0000008580 00000 n 
-0000008708 00000 n 
-0000009447 00000 n 
+0000000177 00000 n 
+0000000247 00000 n 
+0000001070 00000 n 
+0000001196 00000 n 
+0000001854 00000 n 
+0000001980 00000 n 
+0000002708 00000 n 
+0000002834 00000 n 
+0000003584 00000 n 
+0000003712 00000 n 
+0000004395 00000 n 
+0000004523 00000 n 
+0000005180 00000 n 
+0000005308 00000 n 
+0000006024 00000 n 
+0000006152 00000 n 
+0000006948 00000 n 
+0000007076 00000 n 
+0000007817 00000 n 
+0000007945 00000 n 
+0000008880 00000 n 
 trailer
-<< /Size 26 /Root 1 0 R >>
+<< /Size 24 /Root 1 0 R >>
 startxref
-9575
+9008
 %%EOF
