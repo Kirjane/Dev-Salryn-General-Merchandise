@@ -1,1 +1,60 @@
-{"generated_on":"2026-07-02","repo":{"full_name":"Kirch-Nairu/Salryn","local_path":"C:\\Users\\kirch\\Salryn","stable_branch":"KIRCH-SANDBOX","candidate_branch":"KIRCH-FREEHAND","current_sandbox_sha":"6e7444b93897b2414b9b203e378b464c17b3a0b2","current_freehand_sha":"6c8f67b7b6f8860604ede7ec5413f9de741743b8","stable_status":"Sandbox verified through LAN-M8 React/WebView remote read-only shell.","candidate_status":"Freehand contains accidental LAN-M9 through LAN-M13 combined candidate awaiting Codex review/rating/repair decision.","promotion_rule":"Only Kirch promotes Sandbox, preferably by clean squash after local verification and Codex/maintainer GO."},"boot_protocol":["Read SALRYN_CHAT_CONTINUITY_SUMMARY.md.","Read SALRYN_ACTOR_AND_WORKFLOW_CONTEXT.json.","Read SALRYN_WORKFLOW_ARCHITECTURE.pdf if available.","Fetch KIRCH-SANDBOX and KIRCH-FREEHAND from GitHub.","Compare KIRCH-SANDBOX...KIRCH-FREEHAND.","State sandbox SHA, freehand SHA, ahead/behind, last stable milestone, current candidate, and next safe action before any advice."],"actors":{"Kirch":{"role":"Owner/operator/final decision-maker.","authority":["runs local verification","approves promotion","pushes Sandbox","resets Freehand"],"notes":"Profanity should be treated as urgency/intensity, not a reason to change technical rigor."},"MaintainerChat":{"role":"Planner/auditor/handoff writer.","may":["fetch branch truth","compare branches","write narrow tasks","detect drift","review logs","recommend GO/NO-GO"],"must_not":["claim local verification","touch Sandbox","invent repo state","write code unless explicitly assigned","start broad feature work"]},"FreehandRemoteWriter":{"role":"Remote code writer on GitHub candidate branch.","may":["write to KIRCH-FREEHAND","add code/tests/smokes/docs inside assigned scope"],"must_not":["touch KIRCH-SANDBOX","claim local verification","promote","expand scope","continue if branch drifted"]},"Codex":{"role":"Local verifier and repair agent.","may":["run build/test/smokes","inspect code locally","fix narrow issues on Freehand","rate architecture"],"must_not":["promote Sandbox unless Kirch explicitly asks","launch WinForms GUI unless explicitly assigned","start unrelated feature/RMO work"]},"Cursor":{"role":"Local IDE/code assistant used by Kirch.","may":["edit local repo when tasked","help implement narrow patches"],"must_follow":["same branch discipline","same verification ladder","no Sandbox promotion without Kirch"]}},"frontend_architecture":{"operator_ux_target":"src/Salryn.App.Web","stack":["React","TypeScript","Vite","Tailwind","TanStack Query"],"local_api_target":"src/Salryn.Api.Local","native_host":"src/Salryn.Desktop.WebView","do_not_create_new_operator_ux_under":"src/Salryn.App.WinForms/Features/RemoteClient","app_winforms_allowed_use":"Existing runtime/composition support only when already present; not new operator UX."},"lan_authority_boundaries":{"store_host_owns":["database access","official sequence","journal writes","backup authority","terminal registry","remote transport gate"],"clients_must_not":["open shared SQLite","allocate official sequence","write official journal","perform business mutation","use direct DB paths"],"api_local_default_bind":"127.0.0.1 only","forbidden_bind":["0.0.0.0","default LAN IP bind","wildcard bind"]},"milestones":[{"id":"LAN-M1","status":"stable","summary":"deployment role foundation"},{"id":"LAN-M2/M3","status":"stable","summary":"host command and same-PC loopback boundary"},{"id":"LAN-M4","status":"stable","summary":"terminal registry and pairing preparation"},{"id":"LAN-M5","status":"stable","summary":"controlled remote transport gate"},{"id":"LAN-M6","status":"stable","summary":"pairing activation and remote client handshake"},{"id":"LAN-M7","status":"stable","sandbox_commit":"ab817d3fa46e52625f4aef9da29d7ab10311ee65","summary":"safe remote read-only client"},{"id":"LAN-M8","status":"stable","sandbox_commit":"6e7444b93897b2414b9b203e378b464c17b3a0b2","summary":"React/WebView remote read-only client shell"},{"id":"LAN-M9-M13","status":"candidate","freehand_commit":"6c8f67b7b6f8860604ede7ec5413f9de741743b8","summary":"combined remote read-only LAN usability candidate; accidental full implementation; Codex review pending"}],"current_codex_assignment":{"title":"SALRYN LAN-M9 THROUGH LAN-M13 CANDIDATE REVIEW / FIX / RATING","branch":"KIRCH-FREEHAND","expected_start_sha":"6c8f67b7b6f8860604ede7ec5413f9de741743b8","must_do":["verify","audit code","fix narrow issues if needed","rate LAN series","recommend GO/NO-GO"],"must_not_do":["promote Sandbox","start LAN-M14","start checkout","start RMO repair","enable mutation"]},"verification_ladder":["git diff --check","dotnet build .\\Salryn.sln --no-restore","dotnet test .\\Salryn.sln --no-build","dotnet run --no-build --project .\\tools\\Salryn.Tools.CoreSmoke\\Salryn.Tools.CoreSmoke.csproj","pos-phase-b-regression","official-output-text-file","pos-checkout-application-repository","rmo-engineering-candidate","host-command-loopback","terminal-registry-pairing","controlled-remote-transport-gate","pairing-activation-handshake","safe-remote-readonly-client","remote-readonly-web-shell","remote-readonly-lan-usability","npm install in src/Salryn.App.Web","npm run build in src/Salryn.App.Web"],"hard_prohibitions":["remote checkout","remote sales mutation","remote inventory mutation","remote product mutation","remote user/admin mutation","remote backup/restore","client-side official journal writes","client-side official sequence allocation","shared SQLite over LAN","exposing SQLite paths to clients","0.0.0.0 bind","default LAN bind","network discovery","QR pairing","mobile/cloud endpoints","BIR certification claim","full RMO compliance claim"],"study_only_rule":{"meaning":"Study-only means no production code, no tests, no smokes, no implementation. Only create/update the study document, then stop.","required_wording":["STUDY-ONLY TASK","Do not edit production code","Do not add tests","Do not add smokes","Do not implement","Only create or update the study document","Stop and report"]}}
+{
+  "schema_name": "SALRYN_AGENT_WORKFLOW_CONTEXT",
+  "schema_version": "2.0-general",
+  "purpose": "Reusable operating context for Salryn agents. Current branch state belongs in a separate maintainer handoff.",
+  "boot_protocol": [
+    "Read the general continuity guide.",
+    "Read this JSON file.",
+    "Read the workflow architecture PDF.",
+    "Read the latest current maintainer handoff.",
+    "Fetch stable and candidate branches.",
+    "Compare branches.",
+    "State source stamp before action."
+  ],
+  "roles": {
+    "owner_operator": "Final decision-maker and promotion authority.",
+    "maintainer_chat": "Planner, auditor, drift detector, and handoff writer.",
+    "remote_code_writer": "Writes scoped candidate-branch changes only and does not claim local verification.",
+    "local_verifier_repair_agent": "Runs local verification and narrow repairs, then reports GO or NO-GO.",
+    "local_ide_assistant": "Edits local files under the same branch and scope discipline."
+  },
+  "branch_workflow": {
+    "stable_branch_role": "Verified baseline.",
+    "candidate_branch_role": "Unverified or review-pending work.",
+    "promotion_style": "Clean squash preferred.",
+    "post_promotion": "Reset candidate to stable unless explicitly approved otherwise.",
+    "drift_rule": "Stop and report if branch heads differ from the expected source stamp."
+  },
+  "study_only_rule": "No production code, no tests, no smokes, no implementation. Only create or update the study document, then stop.",
+  "promotion_gate": {
+    "must_fix": "Blocks promotion.",
+    "cheap_known_issue": "Usually fix before promotion.",
+    "cosmetic": "Owner decision.",
+    "future_scope": "Can defer only if listed.",
+    "architecture_concern": "Fix or explicitly defer with a follow-up."
+  },
+  "architecture_boundary_template": [
+    "UI target",
+    "API boundary",
+    "host/runtime boundary",
+    "storage owner",
+    "mutation authority",
+    "forbidden paths",
+    "compliance boundary"
+  ],
+  "verification_ladder_template": [
+    "fetch branches",
+    "compare branches",
+    "clean worktree",
+    "diff check",
+    "build",
+    "test",
+    "relevant smokes",
+    "frontend build when applicable"
+  ],
+  "report_templates": {
+    "maintainer": ["Source Stamp", "Current State", "Drift / Risk", "Decision", "Next Exact Action"],
+    "remote_writer": ["Remote Source Stamp", "Implementation Summary", "Files Changed", "Scope Confirmation", "Deferred Items", "Verification Status"],
+    "local_verifier": ["Source Stamp", "Verification", "Code Review Finding", "Fixes Applied", "GO / NO-GO", "Promotion Instruction"]
+  }
+}
