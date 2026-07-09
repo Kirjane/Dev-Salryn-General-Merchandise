@@ -46,7 +46,7 @@
       ProgramData root only. Runtime creates data\, backups\, etc. via DbPaths.EnsureDirectories.
       Permanent=yes: uninstall must NOT remove operator data under ProgramData\Salryn.
       Never harvest the production database file or development data roots into this package.
-      PermissionEx: Authenticated Users need modify rights so non-admin first launch can create data\salryn.db.
+      PermissionEx: Authenticated Users need modify rights so non-admin first launch can create the production database under data\.
     -->
     <StandardDirectory Id="CommonAppDataFolder">
       <Directory Id="SalrynProgramDataFolder" Name="Salryn" />
