@@ -12,11 +12,11 @@
 |------|--------|
 | Branch | `KIRCH-INSTALLER-M1` |
 | Starting HEAD | `4cceaead` — Implement Installer M1B MSI candidate |
-| Final HEAD | *(see commit after this report; same if only docs)* |
-| `origin/KIRCH-INSTALLER-M1` | `4cceaead` at stamp start |
+| Final HEAD | `0ccf4d78` — Record Installer M1C manual test results |
+| `origin/KIRCH-INSTALLER-M1` | `0ccf4d78` (matches after push) |
 | `origin/KIRCH-SANDBOX` | `1f74cd8b` (**untouched**) |
-| Ahead / behind Sandbox | **2 ahead / 0 behind** at stamp start |
-| Worktree | Clean at stamp; report commit may add this file only |
+| Ahead / behind Sandbox | **3 ahead / 0 behind** after report commit |
+| Worktree | Clean after push |
 
 ---
 
