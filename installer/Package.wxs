@@ -1,27 +1,98 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  INSTALLER-M1 WiX skeleton — NOT a complete production package.
-  Complete component harvest, shortcuts, and ProgramData preservation in INSTALLER-M1B.
+  INSTALLER-M1B — first real MSI candidate.
+
+  Installs Salryn.Api.Local + React dist under Program Files\Salryn.
+  Does NOT package or remove %ProgramData%\Salryn\data (production DB).
+  Start Menu launches Salryn.Api.Local.exe in production mode (no development flag).
+  Unsigned. No auto-update. No licensing. No firewall rules. No Vercel/cloud.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
       Name="Salryn"
       Manufacturer="Kirch-Nairu"
-      Version="0.5.0"
-      UpgradeCode="B2E8C3A1-4F5D-4E6B-9C1A-8D7E6F5A4B3C">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Salryn is already installed." />
+      Version="$(var.SalrynVersion)"
+      UpgradeCode="B2E8C3A1-4F5D-4E6B-9C1A-8D7E6F5A4B3C"
+      Scope="perMachine">
+    <SummaryInformation
+        Description="Salryn local host (Api.Local + React shell). Production data lives under ProgramData\Salryn."
+        Manufacturer="Kirch-Nairu" />
+
+    <MajorUpgrade
+        DowngradeErrorMessage="A newer version of Salryn is already installed."
+        Schedule="afterInstallInitialize" />
+
     <MediaTemplate EmbedCab="yes" />
 
     <Feature Id="Main" Title="Salryn Local Host" Level="1">
       <ComponentGroupRef Id="SalrynAppComponents" />
+      <ComponentGroupRef Id="SalrynShortcutComponents" />
+      <ComponentGroupRef Id="SalrynProgramDataComponents" />
     </Feature>
   </Package>
 
-  <!--
-    M1B: harvest publish directory into ComponentGroup SalrynAppComponents.
-    Placeholder empty group keeps schema valid; Build-SalrynMsi.ps1 still stages app without MSI.
-  -->
   <Fragment>
-    <ComponentGroup Id="SalrynAppComponents" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Salryn" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Salryn" />
+    </StandardDirectory>
+
+    <!--
+      ProgramData root only. Runtime creates data\, backups\, etc. via DbPaths.EnsureDirectories.
+      Permanent=yes: uninstall must NOT remove operator data under ProgramData\Salryn.
+      Never harvest the production database file or development data roots into this package.
+    -->
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="SalrynProgramDataFolder" Name="Salryn" />
+    </StandardDirectory>
+  </Fragment>
+
+  <!-- Harvest staged publish tree (exe, DLLs, dist\, configs). Bind path set by .wixproj. -->
+  <Fragment>
+    <ComponentGroup Id="SalrynAppComponents" Directory="INSTALLFOLDER">
+      <Files Include="!(bindpath.Publish)\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="SalrynShortcutComponents" Directory="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABCDE">
+        <!-- Target production host only (no development flag, no browser auto-launch). -->
+        <Shortcut
+            Id="SalrynStartMenuShortcut"
+            Name="Salryn"
+            Description="Start Salryn local host (open browser to http://127.0.0.1:5299/)"
+            Target="[INSTALLFOLDER]Salryn.Api.Local.exe"
+            WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <!-- HKCU keypath required by ICE38/43 for ProgramMenuFolder shortcuts. -->
+        <RegistryValue
+            Root="HKCU"
+            Key="Software\Kirch-Nairu\Salryn"
+            Name="StartMenuInstalled"
+            Type="integer"
+            Value="1"
+            KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="SalrynProgramDataComponents" Directory="SalrynProgramDataFolder">
+      <Component Id="SalrynProgramDataRoot" Guid="C0FFEE00-5A17-4E11-9D00-BEEF00000001" Permanent="yes">
+        <!-- Create empty ProgramData\Salryn if missing; Permanent so uninstall keeps it. -->
+        <CreateFolder />
+        <RegistryValue
+            Root="HKLM"
+            Key="Software\Kirch-Nairu\Salryn"
+            Name="ProgramDataRoot"
+            Type="string"
+            Value="[SalrynProgramDataFolder]"
+            KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
   </Fragment>
 </Wix>

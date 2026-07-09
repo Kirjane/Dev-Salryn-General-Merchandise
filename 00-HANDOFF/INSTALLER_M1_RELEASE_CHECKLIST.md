@@ -24,10 +24,11 @@ Use before any public MSI. Do not skip DB preservation tests.
 
 - [ ] Set version (e.g. `0.5.0`) consistently in notes/tag/script params
 - [ ] Run `.\tools\installer\Build-SalrynMsi.ps1 -Version 0.5.0` (or `-DryRun` first)
-- [ ] Confirm app publish folder exists under `artifacts\installer\`
-- [ ] Confirm React dist staged for the host resolver
-- [ ] If WiX available: MSI produced at expected path
-- [ ] If WiX missing: do **not** invent a fake MSI; finish tooling first
+- [ ] Confirm app publish folder exists under `artifacts\installer\staging\Salryn\`
+- [ ] Confirm React `dist\index.html` staged next to `Salryn.Api.Local.exe`
+- [ ] If WiX SDK builds: MSI at `artifacts\installer\msi\Salryn-0.5.0-x64.msi`
+- [ ] If WiX missing/fails: do **not** invent a fake MSI; finish tooling first
+- [ ] Confirm Package.wxs preserves ProgramData (Permanent root; no data remove)
 
 ## Integrity
 

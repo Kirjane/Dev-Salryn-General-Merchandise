@@ -1,8 +1,8 @@
 namespace Salryn.Tests;
 
 /// <summary>
-/// INSTALLER-M1: source guards for installer study/scaffold only.
-/// Does not assert MSI generation (WiX may be absent).
+/// INSTALLER-M1 / M1B: source guards for MSI candidate scaffold.
+/// Does not require WiX to be installed or an MSI file to exist on disk.
 /// </summary>
 public static class V2InstallerScaffoldChecks
 {
@@ -11,13 +11,18 @@ public static class V2InstallerScaffoldChecks
         string root = FindProjectRoot(Directory.GetCurrentDirectory());
 
         string study = Read(Path.Combine(root, "00-HANDOFF", "INSTALLER_M1_STUDY.md"));
+        string studyM1b = Read(Path.Combine(root, "00-HANDOFF", "INSTALLER_M1B_IMPLEMENTATION_STUDY.md"));
         string checklist = Read(Path.Combine(root, "00-HANDOFF", "INSTALLER_M1_RELEASE_CHECKLIST.md"));
         string installerReadme = Read(Path.Combine(root, "tools", "installer", "README.md"));
+        string installerFolderReadme = Read(Path.Combine(root, "installer", "README.md"));
         string script = Read(Path.Combine(root, "tools", "installer", "Build-SalrynMsi.ps1"));
         string package = Read(Path.Combine(root, "installer", "Package.wxs"));
+        string wixproj = Read(Path.Combine(root, "installer", "Salryn.Installer.wixproj"));
         string dbPaths = Read(Path.Combine(root, "src", "Salryn.Infrastructure", "Paths", "DbPaths.cs"));
         string launch = Read(Path.Combine(root, "src", "Salryn.Composition.Local", "SalrynLocalLaunchModeResolver.cs"));
+        string factory = Read(Path.Combine(root, "src", "Salryn.Api.Local", "LocalApiApplicationFactory.cs"));
 
+        // --- M1 study / MSI target / GitHub Release ---
         AssertContains(study, "Salryn.Api.Local", "Study must identify Api.Local as package entry.");
         AssertContains(study, "ProgramData", "Study must document production ProgramData path.");
         AssertContains(study, "GitHub Releases", "Study must target GitHub Releases.");
@@ -25,29 +30,71 @@ public static class V2InstallerScaffoldChecks
         AssertContains(study, "No auto-update", "Study must forbid auto-update for M1.");
         AssertContains(study, "No enforcement", "Study must keep licensing unenforced in M1.");
         AssertContains(study, "offline", "Study must require offline-capable daily POS.");
+        AssertContains(study, "MSI", "Study must target MSI.");
+
+        AssertContains(studyM1b, "GO IMPLEMENT", "M1B study must record GO/STOP decision.");
+        AssertContains(studyM1b, "ProgramData", "M1B study must document ProgramData policy.");
+        AssertContains(studyM1b, "preserve", "M1B study must document DB preservation.");
+        AssertContains(studyM1b, "GitHub Release", "M1B study must document GitHub Release asset path.");
+        AssertContains(studyM1b, "No auto-update", "M1B study must forbid auto-update.");
+        AssertContains(studyM1b, "Not implemented", "M1B study must keep licensing unenforced.");
+        AssertContains(studyM1b, "Vercel", "M1B study must forbid Vercel/cloud.");
 
         AssertContains(checklist, "Full CoreSmoke", "Checklist must require full CoreSmoke.");
         AssertContains(checklist, "SHA-256", "Checklist must require SHA-256.");
         AssertContains(checklist, "preserve", "Checklist must require DB preservation on upgrade.");
         AssertContains(checklist, "does not remove", "Checklist must keep ProgramData on uninstall.");
+        AssertContains(checklist, "GitHub Release", "Checklist must document GitHub Release asset flow.");
 
         AssertContains(installerReadme, "GitHub Releases", "Installer README must mention GitHub Releases.");
         AssertContains(installerReadme, "No auto-update", "Installer README must forbid auto-update.");
+        AssertContains(installerReadme, "MSI", "Installer README must document MSI target.");
+        AssertContains(installerReadme, "ProgramData", "Installer README must document ProgramData DB preservation.");
+        AssertNotContains(installerReadme, "vercel.app", "Installer README must not require Vercel.");
 
+        AssertContains(installerFolderReadme, "ProgramData", "WiX README must document ProgramData policy.");
+        AssertContains(installerFolderReadme, "Start Menu", "WiX README must document Start Menu shortcut.");
+        AssertContains(installerFolderReadme, "GitHub Release", "WiX README must document GitHub Release asset.");
+
+        // --- Build script ---
         AssertContains(script, "DryRun", "Build script must support DryRun.");
         AssertContains(script, "Help", "Build script must support Help.");
+        AssertContains(script, "Configuration", "Build script must support Configuration.");
+        AssertContains(script, "OutputDir", "Build script must support OutputDir.");
         AssertContains(script, "dotnet", "Build script must publish with dotnet.");
         AssertContains(script, "npm run build", "Build script must build web dist.");
-        AssertContains(script, "ProgramData", "Build script must not claim to wipe ProgramData.");
+        AssertContains(script, "staging", "Build script must stage under staging folder.");
+        AssertContains(script, "dist", "Build script must stage React dist.");
+        AssertContains(script, "SHA256", "Build script must compute SHA-256 if MSI exists.");
+        AssertContains(script, "ProgramData", "Build script must document ProgramData policy.");
         AssertNotContains(script, "New-NetFirewallRule", "Build script must not add firewall rules.");
         AssertNotContains(script, "Start-Process", "Build script must not launch installer.");
+        AssertNotContains(script, "msiexec", "Build script must not run msiexec.");
 
-        AssertContains(package, "UpgradeCode", "WiX skeleton must define UpgradeCode.");
-        AssertContains(package, "SalrynAppComponents", "WiX skeleton must reserve app component group.");
+        // --- Package.wxs ---
+        AssertContains(package, "UpgradeCode", "Package.wxs must define UpgradeCode.");
+        AssertContains(package, "SalrynAppComponents", "Package.wxs must define app component group.");
+        AssertContains(package, "StartMenuShortcut", "Package.wxs must create Start Menu shortcut.");
+        AssertContains(package, "Salryn.Api.Local.exe", "Package.wxs shortcut must target Api.Local.");
+        AssertContains(package, "Permanent", "Package.wxs must mark ProgramData component permanent.");
+        AssertContains(package, "ProgramFiles64Folder", "Package.wxs must install under Program Files.");
+        AssertContains(package, "MajorUpgrade", "Package.wxs must support major upgrade.");
+        AssertNotContains(package, ".salryn-dev", "Package.wxs must not reference .salryn-dev.");
+        AssertNotContains(package, "RemoveFolder Id=\"RemoveSalrynData", "Package.wxs must not remove ProgramData data folder.");
+        AssertNotContains(package, "salryn.db", "Package.wxs must not package salryn.db.");
+        AssertNotContains(package, "--dev", "Package.wxs shortcut must not pass --dev.");
 
+        AssertContains(wixproj, "WixToolset.Sdk", "wixproj must use WixToolset.Sdk.");
+        AssertContains(wixproj, "BindPath", "wixproj must bind staged publish path.");
+        AssertContains(wixproj, "SalrynVersion", "wixproj must accept SalrynVersion.");
+
+        // --- Runtime paths ---
         AssertContains(dbPaths, "CommonApplicationData", "Production DB must use ProgramData.");
         AssertContains(dbPaths, ".salryn-dev", "Dev DB must stay under .salryn-dev.");
         AssertContains(launch, "--dev", "Launch mode must keep --dev for development only.");
+        AssertContains(factory, "dist", "Factory must resolve production dist next to exe.");
+        AssertContains(factory, "wwwroot", "Factory must accept wwwroot production layout.");
+        AssertContains(factory, "Salryn.App.Web", "Factory must keep repo-shaped dist for dev.");
     }
 
     private static string FindProjectRoot(string startPath)

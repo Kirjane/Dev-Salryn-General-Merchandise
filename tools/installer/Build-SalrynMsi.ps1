@@ -1,10 +1,12 @@
-# BUILD ONLY: stages Salryn.Api.Local + React dist for MSI packaging.
-# Does not install, does not touch production ProgramData, does not require admin.
-# If WiX is missing, app staging still runs and the script exits with a clear message.
+# BUILD ONLY: stages Salryn.Api.Local + React dist and optionally builds an MSI.
+# Does not install, does not touch production ProgramData DB, does not require admin.
+# Never invents MSI success if WiX/tooling is unavailable.
 
 [CmdletBinding()]
 param(
     [string]$Version = "0.5.0",
+    [string]$Configuration = "Release",
+    [string]$OutputDir = "",
     [switch]$DryRun,
     [switch]$Help,
     [switch]$SkipWebBuild,
@@ -22,25 +24,35 @@ if ($Help) {
 Build-SalrynMsi.ps1
 
   Stages a production-oriented publish of Salryn.Api.Local and the React web dist.
-  Optionally builds an MSI if WiX Toolset is available.
+  Optionally builds an MSI via installer\Salryn.Installer.wixproj (WixToolset.Sdk).
 
 Parameters:
-  -Version <semver>           Product/installer version label (default 0.5.0)
+  -Version <semver>           Product/installer version (default 0.5.0)
+  -Configuration <name>       dotnet publish configuration (default Release)
+  -OutputDir <path>           Artifact root (default artifacts\installer)
   -DryRun                     Publish + stage only; never invoke WiX
   -SkipWebBuild               Reuse existing src/Salryn.App.Web/dist
   -PublishMode                framework-dependent (default) | self-contained
   -Help                       Show this help
 
 Outputs:
-  artifacts\installer\app\
-  artifacts\installer\msi\
-  artifacts\installer\logs\
+  <OutputDir>\staging\Salryn\     published API + dist\
+  <OutputDir>\msi\                Salryn-<Version>-x64.msi when WiX succeeds
+  <OutputDir>\msi\*.sha256.txt    SHA-256 of MSI when MSI exists
+  <OutputDir>\logs\               script logs
+
+Staging layout (installed / Program Files shape):
+  Salryn.Api.Local.exe
+  *.dll / runtimes / config
+  dist\index.html
+  dist\assets\...
 
 Does NOT:
-  - elevate / install MSI
-  - modify %ProgramData%\Salryn
-  - add firewall rules
-  - call cloud/license services
+  - elevate or install the produced MSI
+  - modify %ProgramData%\Salryn data or delete salryn.db
+  - add automatic firewall rules
+  - call cloud / license / Vercel services
+  - enable auto-update or licensing enforcement
 "@
     exit 0
 }
@@ -59,31 +71,41 @@ function Find-RepoRoot {
     }
 }
 
-function Test-WixAvailable {
-    $wix = Get-Command wix -ErrorAction SilentlyContinue
-    if ($wix) { return @{ Tool = "wix"; Path = $wix.Source } }
-    $candle = Get-Command candle -ErrorAction SilentlyContinue
-    $light = Get-Command light -ErrorAction SilentlyContinue
-    if ($candle -and $light) {
-        return @{ Tool = "candle-light"; Path = $candle.Source }
+function Test-WixSdkBuildable {
+    param([string]$WixProject)
+    if (-not (Test-Path $WixProject)) {
+        return $false
     }
-    return $null
+    # Prefer SDK-style project build (NuGet WixToolset.Sdk). Global wix CLI is optional.
+    return $true
 }
 
 $repoRoot = Find-RepoRoot
 Set-Location $repoRoot
 
-$artifactRoot = Join-Path $repoRoot "artifacts\installer"
-$appStage = Join-Path $artifactRoot "app"
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    $artifactRoot = Join-Path $repoRoot "artifacts\installer"
+}
+else {
+    if ([System.IO.Path]::IsPathRooted($OutputDir)) {
+        $artifactRoot = $OutputDir
+    }
+    else {
+        $artifactRoot = Join-Path $repoRoot $OutputDir
+    }
+}
+
+$stagingRoot = Join-Path $artifactRoot "staging"
+$publishDir = Join-Path $stagingRoot "Salryn"
 $msiStage = Join-Path $artifactRoot "msi"
 $logDir = Join-Path $artifactRoot "logs"
-$publishDir = Join-Path $appStage "publish"
 $webDistSource = Join-Path $repoRoot "src\Salryn.App.Web\dist"
-$stagedWebDist = Join-Path $publishDir "src\Salryn.App.Web\dist"
+$stagedWebDist = Join-Path $publishDir "dist"
 $msiName = "Salryn-$Version-x64.msi"
 $msiPath = Join-Path $msiStage $msiName
+$shaPath = Join-Path $msiStage ("$msiName.sha256.txt")
 
-New-Item -ItemType Directory -Force -Path $appStage, $msiStage, $logDir | Out-Null
+New-Item -ItemType Directory -Force -Path $stagingRoot, $msiStage, $logDir | Out-Null
 
 $logFile = Join-Path $logDir ("build-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
 function Log([string]$Message) {
@@ -94,7 +116,9 @@ function Log([string]$Message) {
 
 Log "Repo root: $repoRoot"
 Log "Version: $Version"
+Log "Configuration: $Configuration"
 Log "PublishMode: $PublishMode"
+Log "OutputDir: $artifactRoot"
 Log "DryRun: $DryRun"
 Log "Log: $logFile"
 
@@ -129,7 +153,7 @@ New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
 $apiProject = Join-Path $repoRoot "src\Salryn.Api.Local\Salryn.Api.Local.csproj"
 $publishArgs = @(
     "publish", $apiProject,
-    "-c", "Release",
+    "-c", $Configuration,
     "-o", $publishDir,
     "/p:UseAppHost=true"
 )
@@ -147,34 +171,43 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE"
 }
 
-# Stage web dist in a layout LocalApiApplicationFactory can resolve when CWD/base is publishDir
-# (searches for Salryn.sln upward — place a marker + dist tree).
-$markerSln = Join-Path $publishDir "Salryn.sln"
-if (-not (Test-Path $markerSln)) {
-    # Minimal marker so ResolveWebDistPath can find a "repo root" without shipping full solution.
-    Set-Content -Path $markerSln -Value "# Salryn installer staging marker (not a full solution).`n"
+$exePath = Join-Path $publishDir "Salryn.Api.Local.exe"
+if (-not (Test-Path $exePath)) {
+    throw "Published host missing: $exePath"
 }
+
+# Stage React dist next to exe (production ResolveWebDistPath: BaseDirectory\dist)
 if (Test-Path $stagedWebDist) {
     Remove-Item -Recurse -Force $stagedWebDist
 }
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stagedWebDist) | Out-Null
 Copy-Item -Recurse -Force $webDistSource $stagedWebDist
-Log "Staged web dist -> $stagedWebDist"
+if (-not (Test-Path (Join-Path $stagedWebDist "index.html"))) {
+    throw "Staged web dist missing index.html at $stagedWebDist"
+}
+Log "Staged React dist -> $stagedWebDist"
 
-# Version stamp for operators
+# Optional marker for any residual repo-shaped resolution during staging tests
+$markerSln = Join-Path $publishDir "Salryn.sln"
+if (-not (Test-Path $markerSln)) {
+    Set-Content -Path $markerSln -Value "# Salryn installer staging marker (not a full solution).`n"
+}
+
+# Version stamp for operators (not a DB, safe to reinstall)
 $stamp = Join-Path $publishDir "salryn-installer-stage.txt"
 @(
     "ProductVersion=$Version"
     "StagedUtc=$((Get-Date).ToUniversalTime().ToString('o'))"
+    "Configuration=$Configuration"
     "PublishMode=$PublishMode"
     "Entry=Salryn.Api.Local"
-    "ProductionDataHint=%ProgramData%\Salryn"
+    "WebDist=dist\"
+    "ProductionDataPath=%ProgramData%\Salryn\data\salryn.db"
     "DoNotShipDevFlag=do not launch with --dev in production shortcuts"
+    "PreserveProgramData=upgrade and uninstall must preserve ProgramData data folder"
 ) | Set-Content -Path $stamp
 Log "Wrote $stamp"
 
-# --- WiX ---
-$wix = Test-WixAvailable
+# --- WiX / MSI ---
 $wixProject = Join-Path $repoRoot "installer\Salryn.Installer.wixproj"
 
 if ($DryRun) {
@@ -183,51 +216,84 @@ if ($DryRun) {
     Write-Host ""
     Write-Host "STAGING OK (DryRun)."
     Write-Host "App stage: $publishDir"
+    Write-Host "React dist: $stagedWebDist"
     exit 0
 }
 
-if (-not $wix) {
-    Write-Warn "WiX Toolset not found on PATH (wix or candle/light)."
-    Write-Warn "App publish stage completed successfully without MSI."
-    Write-Warn "Install WiX, then re-run without -DryRun to produce $msiName."
-    Write-Host "App stage: $publishDir"
-    exit 0
-}
-
-if (-not (Test-Path $wixProject)) {
+if (-not (Test-WixSdkBuildable -WixProject $wixProject)) {
     Write-Warn "WiX project not found at $wixProject"
-    Write-Warn "Scaffold incomplete for automated MSI. App stage is still usable for M1B."
+    Write-Warn "App publish stage completed successfully without MSI."
     Write-Host "App stage: $publishDir"
-    exit 0
+    exit 1
 }
 
-Log "WiX detected ($($wix.Tool)): $($wix.Path)"
-Log "Building MSI via $wixProject (M1 skeleton - may require M1B completion)..."
+Log "Building MSI via WixToolset.Sdk project: $wixProject"
+Log "SalrynPublishDir=$publishDir"
+Log "SalrynVersion=$Version"
+Log "SalrynMsiOutDir=$msiStage"
+
+$wixBuildArgs = @(
+    "build", $wixProject,
+    "-c", "Release",
+    "/p:SalrynPublishDir=$publishDir",
+    "/p:SalrynVersion=$Version",
+    "/p:SalrynMsiOutDir=$msiStage",
+    "/p:OutputPath=$msiStage",
+    "/p:DefineConstants=SalrynVersion=$Version"
+)
 
 try {
-    & dotnet build $wixProject -c Release "/p:SalrynPublishDir=$publishDir" "/p:SalrynVersion=$Version" "/p:SalrynMsiOutDir=$msiStage"
+    & dotnet @wixBuildArgs
     if ($LASTEXITCODE -ne 0) {
         throw "WiX project build failed with exit code $LASTEXITCODE"
     }
-    Log "WiX build finished. Check $msiStage for MSI output."
 }
 catch {
     Write-Warn $_.Exception.Message
     Write-Warn "MSI generation failed; publish stage remains at $publishDir"
+    Write-Warn "Prerequisite: restore WixToolset.Sdk (dotnet restore on installer\Salryn.Installer.wixproj)."
+    Write-Warn "Optional: install WiX Toolset CLI from https://wixtoolset.org/ and ensure NuGet can restore WixToolset.Sdk/5.0.2."
+    Write-Host "App stage: $publishDir"
     exit 1
+}
+
+# Normalize MSI name if SDK emitted a slightly different path
+if (-not (Test-Path $msiPath)) {
+    $found = Get-ChildItem -Path $msiStage -Filter "*.msi" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if ($found) {
+        if ($found.Name -ne $msiName) {
+            $dest = Join-Path $msiStage $msiName
+            Copy-Item -Force $found.FullName $dest
+            Log "Copied $($found.Name) -> $msiName"
+        }
+    }
 }
 
 Write-Host ""
 Write-Host "INSTALLER STAGE COMPLETE"
 Write-Host "App: $publishDir"
 Write-Host "MSI folder: $msiStage"
+
 if (Test-Path $msiPath) {
     $hash = (Get-FileHash -Algorithm SHA256 -Path $msiPath).Hash
+    @(
+        "File=$msiName"
+        "SHA256=$hash"
+        "Version=$Version"
+        "ComputedUtc=$((Get-Date).ToUniversalTime().ToString('o'))"
+        "Note=Upload MSI + this hash to GitHub Release asset notes (unsigned)."
+    ) | Set-Content -Path $shaPath
     Write-Host "MSI: $msiPath"
     Write-Host "SHA256: $hash"
+    Write-Host "SHA file: $shaPath"
+    Log "MSI SHA256=$hash written to $shaPath"
 }
 else {
-    Write-Warn "Expected MSI not found at $msiPath - open WiX project / M1B if packaging incomplete."
+    Write-Warn "Expected MSI not found at $msiPath after WiX build."
+    Write-Warn "Do not claim MSI success. Staging remains at $publishDir"
+    exit 1
 }
 
 exit 0

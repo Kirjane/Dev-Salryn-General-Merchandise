@@ -1,15 +1,28 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <!--
-    INSTALLER-M1 skeleton. Building this project requires WiX SDK packages restored.
-    Full harvest of SalrynPublishDir is INSTALLER-M1B work.
+    INSTALLER-M1B WiX package.
+    Build via tools/installer/Build-SalrynMsi.ps1 (sets SalrynPublishDir, SalrynVersion, output).
+    Requires NuGet restore of WixToolset.Sdk — global wix CLI optional.
   -->
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <SalrynVersion Condition="'$(SalrynVersion)' == ''">0.5.0</SalrynVersion>
+    <!-- Default stage path if build script did not pass SalrynPublishDir -->
+    <SalrynPublishDir Condition="'$(SalrynPublishDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\installer\staging\Salryn\</SalrynPublishDir>
     <SalrynMsiOutDir Condition="'$(SalrynMsiOutDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\installer\msi\</SalrynMsiOutDir>
+    <OutputName>Salryn-$(SalrynVersion)-x64</OutputName>
+    <OutputPath>$(SalrynMsiOutDir)</OutputPath>
+    <IntermediateOutputPath>$(MSBuildThisFileDirectory)..\artifacts\installer\obj\</IntermediateOutputPath>
+    <DefineConstants>SalrynVersion=$(SalrynVersion)</DefineConstants>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <SuppressPdbOutput>true</SuppressPdbOutput>
   </PropertyGroup>
+
+  <ItemGroup>
+    <BindPath Include="$(SalrynPublishDir)" BindName="Publish" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="Package.wxs" />
