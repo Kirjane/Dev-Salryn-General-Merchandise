@@ -1,0 +1,17 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    INSTALLER-M1 skeleton. Building this project requires WiX SDK packages restored.
+    Full harvest of SalrynPublishDir is INSTALLER-M1B work.
+  -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SalrynVersion Condition="'$(SalrynVersion)' == ''">0.5.0</SalrynVersion>
+    <SalrynMsiOutDir Condition="'$(SalrynMsiOutDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\installer\msi\</SalrynMsiOutDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Package.wxs" />
+  </ItemGroup>
+</Project>

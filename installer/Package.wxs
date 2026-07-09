@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  INSTALLER-M1 WiX skeleton — NOT a complete production package.
+  Complete component harvest, shortcuts, and ProgramData preservation in INSTALLER-M1B.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Salryn"
+      Manufacturer="Kirch-Nairu"
+      Version="0.5.0"
+      UpgradeCode="B2E8C3A1-4F5D-4E6B-9C1A-8D7E6F5A4B3C">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Salryn is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="Main" Title="Salryn Local Host" Level="1">
+      <ComponentGroupRef Id="SalrynAppComponents" />
+    </Feature>
+  </Package>
+
+  <!--
+    M1B: harvest publish directory into ComponentGroup SalrynAppComponents.
+    Placeholder empty group keeps schema valid; Build-SalrynMsi.ps1 still stages app without MSI.
+  -->
+  <Fragment>
+    <ComponentGroup Id="SalrynAppComponents" />
+  </Fragment>
+</Wix>
