@@ -23,7 +23,7 @@ if ($Help) {
     Write-Host @"
 Build-SalrynMsi.ps1
 
-  Stages a production-oriented publish of Salryn.Api.Local and the React web dist.
+  Stages a production-oriented publish of Salryn.Api.Local, Salryn.Launcher, and React web dist.
   Optionally builds an MSI via installer\Salryn.Installer.wixproj (WixToolset.Sdk).
 
 Parameters:
@@ -36,13 +36,14 @@ Parameters:
   -Help                       Show this help
 
 Outputs:
-  <OutputDir>\staging\Salryn\     published API + dist\
+  <OutputDir>\staging\Salryn\     published API + launcher + dist\
   <OutputDir>\msi\                Salryn-<Version>-x64.msi when WiX succeeds
   <OutputDir>\msi\*.sha256.txt    SHA-256 of MSI when MSI exists
   <OutputDir>\logs\               script logs
 
 Staging layout (installed / Program Files shape):
-  Salryn.Api.Local.exe
+  Salryn.Launcher.exe             # Start Menu target
+  Salryn.Api.Local.exe            # local host (not user-facing)
   *.dll / runtimes / config
   dist\index.html
   dist\assets\...
@@ -176,6 +177,36 @@ if (-not (Test-Path $exePath)) {
     throw "Published host missing: $exePath"
 }
 
+# --- Publish Launcher into same stage (Start Menu entry) ---
+$launcherProject = Join-Path $repoRoot "src\Salryn.Launcher\Salryn.Launcher.csproj"
+$launcherTemp = Join-Path $artifactRoot "launcher-publish"
+if (Test-Path $launcherTemp) {
+    Remove-Item -Recurse -Force $launcherTemp
+}
+New-Item -ItemType Directory -Force -Path $launcherTemp | Out-Null
+
+$launcherArgs = @(
+    "publish", $launcherProject,
+    "-c", $Configuration,
+    "-o", $launcherTemp,
+    "/p:UseAppHost=true",
+    "--self-contained", "false"
+)
+Log "dotnet $($launcherArgs -join ' ')"
+& dotnet @launcherArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish Salryn.Launcher failed with exit code $LASTEXITCODE"
+}
+
+Get-ChildItem -Path $launcherTemp -File | ForEach-Object {
+    Copy-Item -Force $_.FullName (Join-Path $publishDir $_.Name)
+}
+$launcherExe = Join-Path $publishDir "Salryn.Launcher.exe"
+if (-not (Test-Path $launcherExe)) {
+    throw "Published launcher missing: $launcherExe"
+}
+Log "Staged Salryn.Launcher -> $launcherExe"
+
 # Stage React dist next to exe (production ResolveWebDistPath: BaseDirectory\dist)
 if (Test-Path $stagedWebDist) {
     Remove-Item -Recurse -Force $stagedWebDist
@@ -199,7 +230,9 @@ $stamp = Join-Path $publishDir "salryn-installer-stage.txt"
     "StagedUtc=$((Get-Date).ToUniversalTime().ToString('o'))"
     "Configuration=$Configuration"
     "PublishMode=$PublishMode"
-    "Entry=Salryn.Api.Local"
+    "Entry=Salryn.Launcher"
+    "HostProcess=Salryn.Api.Local"
+    "HostUrl=http://127.0.0.1:5299/"
     "WebDist=dist\"
     "ProductionDataPath=%ProgramData%\Salryn\data\salryn.db"
     "DoNotShipDevFlag=do not launch with --dev in production shortcuts"
@@ -216,6 +249,7 @@ if ($DryRun) {
     Write-Host ""
     Write-Host "STAGING OK (DryRun)."
     Write-Host "App stage: $publishDir"
+    Write-Host "Launcher: $launcherExe"
     Write-Host "React dist: $stagedWebDist"
     exit 0
 }

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    INSTALLER-M1C2: thin Windows launcher for installed Salryn.
+    No Salryn business project references. No LAN bind. No licensing.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Salryn.Launcher</RootNamespace>
+    <AssemblyName>Salryn.Launcher</AssemblyName>
+    <ApplicationIcon />
+    <Description>Starts Salryn local host and opens the browser to the host shell.</Description>
+  </PropertyGroup>
+
+</Project>

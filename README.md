@@ -2,6 +2,23 @@
 
 Salryn is a native offline-first Windows POS and inventory system for small retail operations.
 
+## Install Salryn
+
+1. Go to **GitHub Releases**: [https://github.com/Kirch-Nairu/Salryn/releases/latest](https://github.com/Kirch-Nairu/Salryn/releases/latest)
+2. Download the latest **`Salryn-<version>-x64.msi`** asset (for example `Salryn-0.5.0-x64.msi`).
+3. Run the installer.
+4. Open **Start Menu → Salryn**.
+5. Salryn Launcher starts the local host if needed and opens your browser to `http://127.0.0.1:5299/`.
+
+Notes:
+
+- Salryn runs **locally on the computer**.
+- **Internet is not required for daily POS use** after install.
+- Windows may warn because the installer is **unsigned** — that is expected for current builds.
+- Download only from the **official repository releases**. Do not download random MSI files from elsewhere.
+- The MSI is a release artifact only; it is **not** committed into this git repository.
+- Developers building from source should use the tools under `tools/installer/`, not the end-user install path.
+
 The current project state is now maintained in:
 
 ```text
