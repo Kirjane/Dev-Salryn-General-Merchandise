@@ -48,11 +48,14 @@ Use before any public MSI. Do not skip DB preservation tests.
 
 ## Install test (clean machine or VM)
 
+See `00-HANDOFF/INSTALLER_M1C_MANUAL_TEST_REPORT.md` for M1C status and full operator checklist.
+
 - [ ] Install MSI
 - [ ] Start Menu entry launches host without `--dev`
 - [ ] Browser can open host URL (loopback)
 - [ ] Login / basic dashboard works
 - [ ] Confirm DB created under `%ProgramData%\Salryn\data\` (not Program Files)
+- [ ] Do **not** install on real production/dev host unless explicitly approved
 
 ## Upgrade / data preservation
 
