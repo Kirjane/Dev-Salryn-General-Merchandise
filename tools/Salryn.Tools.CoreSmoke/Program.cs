@@ -114,6 +114,8 @@ public static class Program
         RmoBirTradM4Rc1LifecycleRuntimeChecks.Run();
         RmoBirTradM5XzEjEsalesChecks.Run();
         RmoBirTradM5Rc1ReportingRuntimeChecks.Run();
+        RmoBirTradM6InstallerDemoIntegrationChecks.Run();
+        RmoBirTradM6Rc1InstallerValidationRuntimeChecks.Run();
         UserM1HostOnlyUserCreationChecks.RunAsync().GetAwaiter().GetResult();
         M5VerifiedCandidateStackLedgerChecks.Run();
         M6CandidateStackPromotionDryRunChecks.Run();
@@ -340,6 +342,12 @@ public static class Program
                 return;
             case "rmo-bir-trad-xz-ej-esales-runtime":
                 RmoBirTradM5Rc1ReportingRuntimeChecks.Run();
+                return;
+            case "rmo-bir-trad-installer-demo":
+                RmoBirTradM6InstallerDemoIntegrationChecks.Run();
+                return;
+            case "rmo-bir-trad-installer-validation-runtime":
+                RmoBirTradM6Rc1InstallerValidationRuntimeChecks.Run();
                 return;
             default:
                 throw new InvalidOperationException("Unknown CoreSmoke --only check: " + checkName);
