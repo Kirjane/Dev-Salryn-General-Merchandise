@@ -117,6 +117,7 @@ public static class Program
         RmoBirTradM6InstallerDemoIntegrationChecks.Run();
         RmoBirTradM6Rc1InstallerValidationRuntimeChecks.Run();
         RmoBirTradM7InternalAnnexFChecks.Run();
+        RmoBirTradM8EaccregPackagePrepChecks.Run();
         UserM1HostOnlyUserCreationChecks.RunAsync().GetAwaiter().GetResult();
         M5VerifiedCandidateStackLedgerChecks.Run();
         M6CandidateStackPromotionDryRunChecks.Run();
@@ -352,6 +353,9 @@ public static class Program
                 return;
             case "rmo-bir-trad-annex-f":
                 RmoBirTradM7InternalAnnexFChecks.Run();
+                return;
+            case "rmo-bir-trad-eaccreg-package":
+                RmoBirTradM8EaccregPackagePrepChecks.Run();
                 return;
             default:
                 throw new InvalidOperationException("Unknown CoreSmoke --only check: " + checkName);

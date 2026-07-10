@@ -4,11 +4,11 @@
 
 | Recovery | Branch | Base | Tip | Status |
 |----------|--------|------|-----|--------|
-| M4-RC1 | `KIRCH-RMO-BIR-TRAD-M4-RC1-LIFECYCLE-COMPLETION` | `d47ec3a8…` | pending push | **RUNTIME GREEN — commit/push next** |
-| M5-RC1 | `…M5-RC1…` | M4-RC1 tip | — | pending |
-| M6-RC1 | `…M6-RC1…` | M5-RC1 tip | — | pending |
-| M7-RC1 | `…M7-RC1…` | M6-RC1 tip | — | pending |
-| M8-RC1 | `…M8-RC1…` | M7-RC1 tip | — | pending |
+| M4-RC1 | `…M4-RC1-LIFECYCLE-COMPLETION` | `d47ec3a8…` | `115ad23f…` | **PUSHED / RUNTIME GREEN** |
+| M5-RC1 | `…M5-RC1-XZ-EJ-ESALES-RUNTIME` | M4-RC1 | `0e3b21d3…` | **PUSHED / RUNTIME GREEN** |
+| M6-RC1 | `…M6-RC1-INSTALLER-VALIDATION` | M5-RC1 | `085e353f…` | **PUSHED / ARTIFACT GREEN; INSTALL NOT EXECUTED** |
+| M7-RC1 | `…M7-RC1-ANNEX-F-EXECUTION` | M6-RC1 | `a405b8d4…` | **PUSHED / MATRIX HONEST** |
+| M8-RC1 | `…M8-RC1-EACCREG-PACKAGE-PREP` | M7-RC1 | pending | **IN PROGRESS** |
 
 Sandbox: `1f74cd8bcaca1a5df487aa61677ee9829dd7fedb` protected.  
 Installer: `6b9c46676390b8a86a989eca600cb02e406ce865` reference only.  
