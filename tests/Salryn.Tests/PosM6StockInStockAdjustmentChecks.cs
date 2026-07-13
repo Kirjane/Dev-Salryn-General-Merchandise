@@ -37,6 +37,8 @@ public static class PosM6StockInStockAdjustmentChecks
         RequireContains(endpoints, "LocalApiPermissions.InventoryAdjust", "Stock writes must require Inventory.Adjust.");
         RequireContains(endpoints, "LocalApiPermissions.InventoryView", "Stock writes must preserve inventory view permission boundary.");
         RequireContains(endpoints, "LocalApiPermissions.ProductsView", "Stock writes must preserve product lookup permission boundary.");
+        RequireContains(endpoints, "ErrorType.Failure => StatusCodes.Status500InternalServerError", "Inventory endpoint failures must map to HTTP 500.");
+        RequireContains(endpoints, "ErrorType.Unexpected => StatusCodes.Status500InternalServerError", "Unexpected inventory endpoint failures must map to HTTP 500.");
 
         RequireContains(service, "StockInAsync", "Stock-In service method must exist.");
         RequireContains(service, "AdjustAsync", "Stock Adjustment service method must exist.");
