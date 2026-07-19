@@ -314,5 +314,5 @@ public sealed class HostOperatorCheckoutApiService
         string code,
         string status,
         string message) =>
-        new(false, code, status, new HostOperatorCheckoutResponse(status, null, null, null, null, message));
+        new(false, code, message, new HostOperatorCheckoutResponse(status, null, null, null, null, message));
 }
