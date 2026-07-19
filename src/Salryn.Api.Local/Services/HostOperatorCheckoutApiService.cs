@@ -61,6 +61,7 @@ public sealed class HostOperatorCheckoutApiService
 
     public async Task<HostOperatorCheckoutOperationResult> SubmitAsync(
         Guid userId,
+        string? cashierDisplayName,
         HostOperatorCheckoutRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -195,7 +196,8 @@ public sealed class HostOperatorCheckoutApiService
             payments,
             SaleDiscountCents: 0,
             TaxCents: 0,
-            ReceiptSnapshot: null);
+            ReceiptSnapshot: null,
+            CashierDisplayName: cashierDisplayName);
 
         Result completion = await _checkoutApplicationService
             .CompleteSaleAsync(applicationRequest, cancellationToken)
@@ -302,7 +304,7 @@ public sealed class HostOperatorCheckoutApiService
                 HostOperatorCheckoutStatus.OpenShiftRequired,
             _ when code.Contains("InsufficientPayment", StringComparison.OrdinalIgnoreCase) =>
                 HostOperatorCheckoutStatus.PaymentInsufficient,
-            _ => HostOperatorCheckoutStatus.ValidationFailed,
+            _ => HostOperatorCheckoutStatus.ValidationFailed
         };
 
         return Fail(code, status, error.Message);
@@ -312,5 +314,5 @@ public sealed class HostOperatorCheckoutApiService
         string code,
         string status,
         string message) =>
-        new(false, code, message, new HostOperatorCheckoutResponse(status, null, null, null, null, message));
+        new(false, code, status, new HostOperatorCheckoutResponse(status, null, null, null, null, message));
 }
