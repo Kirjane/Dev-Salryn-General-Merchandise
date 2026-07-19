@@ -14,9 +14,24 @@ public static class PosM1ReceiptSnapshotFileReceiptChecks
         IReadOnlyList<SaleItem> items = CreateItems(sale.Id);
         IReadOnlyList<Payment> payments = CreatePayments(sale.Id);
 
-        string snapshot = PosReceiptTextRenderer.Render(sale, items, payments);
+        string snapshot = PosReceiptTextRenderer.Render(new PosReceiptSnapshotDraft(
+            sale.ReceiptNumber,
+            sale.SaleDate,
+            sale.CashierUserId,
+            sale.Subtotal,
+            sale.Discount,
+            sale.Tax,
+            sale.Total,
+            sale.AmountPaid,
+            sale.Change,
+            sale.Status,
+            items,
+            payments,
+            CashierDisplayName: "POS-M1 Cashier"));
+
         Require(snapshot.Contains("SALES RECEIPT", StringComparison.Ordinal), "Persisted receipt snapshot must use the client-facing title.");
         Require(snapshot.Contains("Receipt No: POS-M1-000001", StringComparison.Ordinal), "Persisted receipt snapshot must contain the receipt number.");
+        Require(snapshot.Contains("Cashier   : POS-M1 Cashier", StringComparison.Ordinal), "Persisted receipt snapshot must contain the human-readable cashier name.");
         Require(snapshot.Contains("Snapshot Name", StringComparison.Ordinal), "Persisted receipt snapshot must contain sale item snapshot name.");
         Require(!snapshot.Contains("Edited Live Product Name", StringComparison.Ordinal), "Persisted receipt snapshot must not depend on later live product names.");
         Require(snapshot.Contains("PHP 120.00", StringComparison.Ordinal), "Persisted receipt snapshot must contain readable money values.");
