@@ -1,34 +1,46 @@
 # Salryn POS Client Pricing v2026.07.1
 
-## First 10 Clients Launch Price
+## Main offer
 
-₱15,000 one-time
+Salryn POS is offline-ready point-of-sale software for small stores.
 
-For 1 store / 1 host workstation. Same Salryn Standard package. Available only for the first 10 client stores.
+Track sales. Track inventory. Save receipts. Review store activity. Keep selling even without internet.
 
-## Salryn Standard
+## Prices
 
-₱20,000 one-time
+- First 10 Clients Launch Price: ₱15,000 one-time
+- Salryn Standard: ₱20,000 one-time for 1 store / 1 host workstation
+- Additional Terminal Access: ₱4,000 one-time per additional terminal
 
-For 1 store / 1 host workstation.
+## Included
 
-Includes POS checkout, product catalog, inventory tracking, stock-in and stock adjustment, sales history, sales dashboard, receipt file saving, receipt reprint support, audit export, backup and restore support, and Windows app installation.
+- POS checkout
+- Product catalog
+- Inventory tracking
+- Stock-in and stock adjustment
+- Sales history
+- Sales dashboard
+- Receipt file saving
+- Receipt reprint support
+- Audit export
+- Backup and restore support
+- Windows app installation
 
-## Additional Terminal Access
+## Software only
 
-₱4,000 one-time per additional terminal
+Hardware, on-site work, product encoding, data migration, network setup, and extended support may be quoted separately after checking the store.
 
-For supported extra device access on the same local network. The Windows host computer remains the main store system.
+## Not included by default
 
-## Software Only
-
-Salryn POS pricing is for software only.
-
-Not included unless quoted: computer/laptop, printer, barcode scanner, cash drawer, router or network hardware, tablet or phone, UPS, product encoding, data migration, on-site work, BIR accreditation processing, eSales submission service, and payment gateway integration.
-
-## Optional Services
-
-Optional services may be quoted separately: installation assistance, product encoding assistance, data migration, store setup guidance, staff orientation, remote support, on-site support, and hardware sourcing or setup coordination.
+- Computer or laptop
+- Printer
+- Barcode scanner
+- Cash drawer
+- Router or network hardware
+- UPS / power backup
+- Tablet or phone
+- BIR accreditation / eSales / tax compliance processing
+- Payment gateway integration
 
 ## Contact
 
