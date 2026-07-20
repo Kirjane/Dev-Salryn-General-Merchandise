@@ -1,32 +1,34 @@
 # Salryn POS Team Pricing v2026.07.1
 
-Internal use only. Do not send this file to clients.
+Internal pricing guide. Do not send this file to clients.
 
-## Current Sales Target
+## Fixed prices
 
-Close the first 10 launch clients at ₱15,000 one-time per store. Standard price is ₱20,000 one-time after the launch slots are used.
+- Launch price: ₱15,000 one-time for the first 10 client stores
+- Standard price: ₱20,000 one-time for 1 store / 1 host workstation
+- Additional Terminal Access: ₱4,000 one-time per additional terminal
 
-## Offers
+## Rule
 
-- First 10 Clients Launch Price: ₱15,000 one-time. Same Salryn Standard package. Track the slot count manually.
-- Salryn Standard: ₱20,000 one-time for 1 store / 1 host workstation.
-- Additional Terminal Access: ₱4,000 one-time per terminal. Only promise after checking LAN/device workflow.
+Use the same prices in every conversation. Do not improvise packages. Do not bundle hardware or services for free.
 
-## Quote Separately
+## What the price covers
 
-Do not absorb these into the software price unless approved in writing: computer/laptop hardware, printer, scanner, cash drawer, router, tablet, phone, UPS, on-site installation outside agreed scope, product encoding, data migration, network setup, long staff training, custom reports, compliance work, hardware warranty, or replacement.
+Sales, inventory, receipts, reports, audit records, backups, offline-ready daily use, and local Windows installation.
 
-## Discount Guard
+## Quote separately
 
-- First 10 clients: use ₱15,000 only while launch slots remain.
-- Standard price: ₱20,000.
-- Do not create random discounts in chat.
-- If a client wants lower pricing, ask what they need removed or deferred.
-- Any special pricing should be written down with exact scope and excluded items.
+- Hardware
+- Installation or on-site work
+- Product encoding
+- Data migration
+- LAN/network setup
+- Extended support
+- Compliance work
 
-## Hard No Claims
+## Close line
 
-Do not claim BIR accreditation, eSales readiness, official tax compliance, ESC/POS thermal printer support, cash drawer support, cutter support, hardware bundle or warranty, cloud requirement, multi-branch sync, payment gateway integration, or terminal access before checking the LAN/device setup.
+For your store, the launch price is ₱15,000 one-time while slots are still available. That covers the Salryn POS software for one store and one host workstation. Hardware or extra setup is separate only if you need it.
 
 ## Team
 
