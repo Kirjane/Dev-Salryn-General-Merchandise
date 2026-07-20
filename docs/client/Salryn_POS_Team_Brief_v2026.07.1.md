@@ -1,61 +1,43 @@
 # Salryn POS Team Brief v2026.07.1
 
-Internal marketing and sales guide.
+Salryn POS is now a public client-facing product. The team job is simple: find store owners, book demos, close the first 10 launch clients, install cleanly, and avoid overpromising.
 
-## Primary message
+## Main Line
 
-Salryn POS is offline-ready point-of-sale software for small stores. Track sales, track inventory, save receipts, review daily store activity, and keep selling even without internet.
+Offline-ready point-of-sale software for small stores. Track sales, track inventory, save receipts, review daily store activity, and keep selling even without internet.
 
-## Goal
+## Best Clients
 
-Close the first 10 launch clients.
+- Sari-sari stores with growing inventory.
+- Mini marts and small groceries.
+- School canteens.
+- Small retail counters.
+- General merchandise stores.
+- Owners still using notebooks, calculators, spreadsheets, or manual receipt tracking.
 
-## Ideal clients
+## Demo Flow
 
-- Sari-sari stores with growing inventory
-- Mini marts and small groceries
-- School canteens
-- Local retail counters
-- General merchandise stores
-- Owners still using notebooks, calculators, spreadsheets, or manual receipt tracking
-
-## Pricing
-
-- First 10 Clients Launch Price: ₱15,000 one-time
-- Salryn Standard: ₱20,000 one-time for 1 store / 1 host workstation
-- Additional Terminal Access: ₱4,000 one-time per terminal
-
-## What to say
-
-- Offline-ready for daily store use
-- Designed for small stores
-- Windows-based local POS system
-- Tracks sales, inventory, receipts, reports, audit records, and backups
-- Software only unless hardware or services are separately quoted
-
-## What not to claim
-
-Do not claim BIR accreditation, eSales readiness, official tax compliance, ESC/POS thermal printer support, cash drawer support, cutter support, hardware bundle or warranty, cloud activation requirement, multi-branch cloud sync, or payment gateway integration.
-
-## Demo flow
-
-1. Show dashboard.
+1. Open Dashboard.
 2. Show Product Catalog.
-3. Show stock-in and adjustment.
-4. Run sample checkout.
+3. Show stock-in and stock adjustment.
+4. Run a cash checkout.
 5. Show saved receipt.
-6. Show Sales History / Sales & Receipts.
-7. Show reports.
-8. Show backup.
+6. Open Sales & Receipts / Sales History.
+7. Show report/dashboard summary.
+8. Show Backup & Restore.
 9. Explain software-only pricing.
-10. Close with setup date or quotation.
+10. Close with install schedule or quote.
+
+## First Message Script
+
+Hello. Salryn POS is offline-ready POS software for small stores. It helps track sales, inventory, receipts, and daily store activity. The first 10 client stores can get the launch price at ₱15,000 one-time. What type of store do you operate?
 
 ## Team
 
 - Paul Gamayot - Business Lead
 - Kirch Ivan Balite - Technology Lead
 - Jesse Edwin Culas - Marketing Lead
-- James Karl Tara - Business Development
+- James Karl Rara - Business Development
 - Osiris Kedigadash Palac - DevOps Lead
 
 © 2026 Kirjane Labs. All rights reserved.
