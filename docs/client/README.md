@@ -1,13 +1,13 @@
 # Salryn POS Client Documentation Sources
 
-This folder contains repo-backed source text for the Salryn POS v2026.07.1 document pack.
+This folder contains repo-backed source text for the Salryn POS v2026.07.1 REV3 document pack.
 
 Generated PDF deliverables:
 
-- Salryn_POS_User_Guide_v2026.07.1_REV2.pdf
-- Salryn_POS_Client_Facing_Pricing_v2026.07.1.pdf
-- Salryn_POS_Team_Facing_Pricing_v2026.07.1.pdf
-- Salryn_POS_Team_Brief_v2026.07.1_REV2.pdf
+- Salryn_POS_User_Guide_v2026.07.1_REV3.pdf
+- Salryn_POS_Client_Facing_Pricing_v2026.07.1_REV3.pdf
+- Salryn_POS_Team_Facing_Pricing_v2026.07.1_REV3.pdf
+- Salryn_POS_Team_Brief_v2026.07.1_REV3.pdf
 
 Source markdown files:
 
