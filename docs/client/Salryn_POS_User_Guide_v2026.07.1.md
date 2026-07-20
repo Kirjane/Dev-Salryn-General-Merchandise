@@ -1,62 +1,37 @@
 # Salryn POS User Guide v2026.07.1
 
-This guide is for store owners, cashiers, and support staff.
+Salryn POS is an offline-ready Windows point-of-sale system for small stores.
 
-Salryn POS is offline-ready POS software for small stores. It runs from the store Windows computer. Daily checkout, inventory, receipts, reports, and backups do not need internet.
+Daily checkout, inventory, receipts, sales history, reports, and backups do not require internet once the store is set up.
 
-## What Salryn POS Does
+## Quick start
 
-- Processes store sales.
-- Tracks products and inventory.
-- Records stock-in and stock adjustments.
-- Shows sales history and receipt records.
-- Saves receipt files locally.
-- Supports receipt reprint from saved receipt snapshots.
-- Shows dashboard and sales summaries.
-- Exports audit records.
-- Creates and restores backups.
-- Supports additional terminal access for selected local-network workflows when configured.
+1. Open Salryn POS from the Windows desktop shortcut.
+2. Sign in using the store account provided during setup.
+3. Check the Dashboard for store status.
+4. Use Product Catalog for product identity.
+5. Use stock-in or stock adjustment for stock changes outside checkout.
+6. Use POS Checkout for sales.
+7. Use Sales & Receipts for saved receipts and reprints.
+8. Create backups regularly.
 
 ## Product Catalog
 
-Use Product Catalog for product identity: product name, barcode/SKU, unit, selling price, and availability. Stock changes should come from checkout, stock-in, or adjustment actions.
+Use Product Catalog for product identity: name, barcode/SKU, unit, selling price, and product availability. Stock quantity should change through checkout, stock-in, or audited stock adjustment actions.
 
 ## Inventory
 
-- Stock-in increases stock when new stock arrives.
-- Adjustment add increases stock when actual count is higher than the system count.
-- Adjustment remove decreases stock when actual count is lower, goods are damaged, or stock needs correction.
+- Stock-in increases stock when inventory arrives.
+- Adjustment add increases stock to correct count.
+- Adjustment remove decreases stock for damage, loss, expiry, or count correction.
 - Checkout decreases stock only after sale completion.
-- Reprint should not create another sale, payment, or stock movement.
+- Reprint must not create a duplicate sale, payment, or stock movement.
 
-## Checkout
-
-1. Open POS Checkout.
-2. Open shift if required.
-3. Scan barcode or search product.
-4. Check cart quantity and total.
-5. Enter cash paid.
-6. Review checkout.
-7. Confirm sale only when correct.
-8. Save or print receipt depending on setup.
-9. Start a new sale only when ready.
-
-## Additional Terminal Access
-
-The host computer remains the main store system. Extra devices connect on the same local network when configured. Terminal access depends on device, network, and workflow support.
-
-## Current Boundaries
-
-Salryn POS Standard does not claim BIR accreditation, eSales readiness, official tax compliance, ESC/POS thermal printer support, cash drawer support, cutter support, hardware warranty, payment gateway integration, multi-branch cloud sync, or cloud activation requirement.
-
-## Contact
+## Support
 
 salryn.info@gmail.com
 
 ## Credits
-
-Product: Salryn POS  
-Publisher: Kirjane Labs
 
 - Paul Gamayot - Business Lead
 - Kirch Ivan Balite - Technology Lead
