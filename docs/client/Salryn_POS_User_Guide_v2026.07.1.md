@@ -1,83 +1,57 @@
 # Salryn POS User Guide v2026.07.1
 
-Client and operator guide for daily Salryn POS use.
+This guide is for store owners, cashiers, and support staff.
 
-## Core idea
+Salryn POS is offline-ready POS software for small stores. It runs from the store Windows computer. Daily checkout, inventory, receipts, reports, and backups do not need internet.
 
-Salryn POS is an offline-ready Windows point-of-sale system for small stores. Daily checkout, inventory, receipts, sales history, reports, and backups do not require internet.
+## What Salryn POS Does
 
-## What Salryn POS does
+- Processes store sales.
+- Tracks products and inventory.
+- Records stock-in and stock adjustments.
+- Shows sales history and receipt records.
+- Saves receipt files locally.
+- Supports receipt reprint from saved receipt snapshots.
+- Shows dashboard and sales summaries.
+- Exports audit records.
+- Creates and restores backups.
+- Supports additional terminal access for selected local-network workflows when configured.
 
-- Process store sales
-- Track products and inventory
-- Record stock-in and stock adjustments
-- View sales history
-- Save receipt files locally
-- Reprint saved receipts
-- Monitor daily, weekly, and monthly sales
-- Export audit records
-- Create and restore backups
-- Add supported extra terminals for selected store workflows
+## Product Catalog
 
-## Recommended setup
+Use Product Catalog for product identity: product name, barcode/SKU, unit, selling price, and availability. Stock changes should come from checkout, stock-in, or adjustment actions.
 
-### Single workstation
+## Inventory
 
-- Windows 10 or Windows 11, 64-bit
-- Intel Core i3 6th gen or newer
-- 8 GB RAM
-- 128 GB SSD
-- 1366 x 768 screen or better
-- Stable power source
-
-### Host plus additional terminal setup
-
-- Windows 10 or Windows 11 host computer
-- Intel Core i5 8th gen or newer
-- 16 GB RAM
-- 256 GB SSD
-- Stable local network
-- UPS recommended
-
-## Product catalog
-
-Use Product Catalog for product identity: name, barcode/SKU, unit, selling price, and product availability. Stock should change through checkout, stock-in, or audited stock adjustment actions.
-
-## Inventory and stock movements
-
-- Stock-in increases stock when inventory arrives.
-- Adjustment add increases stock to correct count.
-- Adjustment remove decreases stock to correct count, damaged goods, loss, or other reason.
+- Stock-in increases stock when new stock arrives.
+- Adjustment add increases stock when actual count is higher than the system count.
+- Adjustment remove decreases stock when actual count is lower, goods are damaged, or stock needs correction.
 - Checkout decreases stock only after sale completion.
-- Reprint must not create a duplicate sale, payment, or stock movement.
+- Reprint should not create another sale, payment, or stock movement.
 
-## POS checkout
+## Checkout
 
 1. Open POS Checkout.
-2. Confirm or open the shift if required.
-3. Scan or search product.
-4. Confirm cart quantity and total.
+2. Open shift if required.
+3. Scan barcode or search product.
+4. Check cart quantity and total.
 5. Enter cash paid.
-6. Review checkout before confirming.
-7. Confirm sale.
-8. Save or print receipt depending on store setup.
+6. Review checkout.
+7. Confirm sale only when correct.
+8. Save or print receipt depending on setup.
 9. Start a new sale only when ready.
 
-## Backup and restore
+## Additional Terminal Access
 
-Create backups before major changes, support work, or restore attempts. Verify backup before restore. Restore replaces the current local database.
+The host computer remains the main store system. Extra devices connect on the same local network when configured. Terminal access depends on device, network, and workflow support.
 
-## Additional terminal access
+## Current Boundaries
 
-Additional Terminal Access allows another supported device on the same local network to access selected Salryn workflows. The Windows host computer remains the main store system.
+Salryn POS Standard does not claim BIR accreditation, eSales readiness, official tax compliance, ESC/POS thermal printer support, cash drawer support, cutter support, hardware warranty, payment gateway integration, multi-branch cloud sync, or cloud activation requirement.
 
-## Current boundaries
+## Contact
 
-Salryn POS Standard does not claim or include BIR accreditation, eSales readiness, official tax compliance, ESC/POS thermal printer support, cash drawer support, cutter support, hardware warranty, payment gateway integration, multi-branch cloud sync, or cloud activation requirement.
-
-## Support
-
-Contact: salryn.info@gmail.com
+salryn.info@gmail.com
 
 ## Credits
 
@@ -87,7 +61,7 @@ Publisher: Kirjane Labs
 - Paul Gamayot - Business Lead
 - Kirch Ivan Balite - Technology Lead
 - Jesse Edwin Culas - Marketing Lead
-- James Karl Tara - Business Development
+- James Karl Rara - Business Development
 - Osiris Kedigadash Palac - DevOps Lead
 
 © 2026 Kirjane Labs. All rights reserved.
