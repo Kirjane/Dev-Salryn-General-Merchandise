@@ -1,36 +1,51 @@
 # Salryn POS Team Brief v2026.07.1
 
-Salryn POS is now a public client-facing product. The team job is simple: find store owners, book demos, close the first 10 launch clients, install cleanly, and avoid overpromising.
+## What we are selling
 
-## Main Line
+Salryn POS is offline-ready point-of-sale software for small stores. Track sales, track inventory, save receipts, review store activity, and keep selling even without internet.
 
-Offline-ready point-of-sale software for small stores. Track sales, track inventory, save receipts, review daily store activity, and keep selling even without internet.
+## Launch goal
 
-## Best Clients
+Close the first 10 client stores at ₱15,000 one-time while launch slots are available.
 
-- Sari-sari stores with growing inventory.
-- Mini marts and small groceries.
-- School canteens.
-- Small retail counters.
-- General merchandise stores.
-- Owners still using notebooks, calculators, spreadsheets, or manual receipt tracking.
+## Ideal clients
 
-## Demo Flow
+- Sari-sari stores with growing inventory
+- Mini marts
+- Small groceries
+- School canteens
+- General merchandise stores
+- Retail counters still using notebooks or Excel
 
-1. Open Dashboard.
-2. Show Product Catalog.
-3. Show stock-in and stock adjustment.
-4. Run a cash checkout.
-5. Show saved receipt.
-6. Open Sales & Receipts / Sales History.
-7. Show report/dashboard summary.
-8. Show Backup & Restore.
-9. Explain software-only pricing.
-10. Close with install schedule or quote.
+## Demo flow
 
-## First Message Script
+1. Dashboard
+2. Product Catalog
+3. Stock-in and adjustment
+4. Small checkout
+5. Saved receipt
+6. Sales & Receipts
+7. Reports and audit export
+8. Backup and restore
+9. Software-only pricing
+10. Setup date or quotation approval
 
-Hello. Salryn POS is offline-ready POS software for small stores. It helps track sales, inventory, receipts, and daily store activity. The first 10 client stores can get the launch price at ₱15,000 one-time. What type of store do you operate?
+## Do not claim
+
+- BIR accreditation
+- eSales readiness
+- official tax compliance
+- ESC/POS thermal printer support
+- cash drawer support
+- receipt cutter support
+- hardware bundle or hardware warranty
+- cloud activation requirement
+- multi-branch cloud sync
+- payment gateway integration
+
+## Short DM
+
+Hi, we released Salryn POS for small stores. It helps track sales, inventory, receipts, and backups from a Windows computer. Daily use works offline. Launch price is ₱15,000 for the first 10 client stores. Want a short demo?
 
 ## Team
 
