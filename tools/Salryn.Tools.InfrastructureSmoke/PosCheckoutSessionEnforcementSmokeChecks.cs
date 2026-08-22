@@ -257,6 +257,15 @@ internal static class PosCheckoutSessionEnforcementSmokeChecks
             return Task.FromResult(Result<CashierSessionReadModel?>.Success(result));
         }
 
+        public Task<Result<CashierSessionReportReadModel?>> FindReportBySessionIdAsync(
+            Guid sessionId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return Task.FromResult(Result<CashierSessionReportReadModel?>.Success(null));
+        }
+
         public Task<Result<CashierSessionReadModel>> OpenAsync(
             OpenCashierSessionRequest request,
             CancellationToken cancellationToken = default)
