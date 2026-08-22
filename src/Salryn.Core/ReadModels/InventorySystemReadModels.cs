@@ -78,6 +78,32 @@ public sealed record CashierSessionReadModel(
     CashierSessionStatus Status,
     string? Notes);
 
+/// <summary>
+/// Finalized cashier-session close snapshot. This is intentionally separate from
+/// mutable/live sales data so a historical close report does not drift after closing.
+/// </summary>
+public sealed record CashierSessionReportReadModel(
+    Guid SessionId,
+    Guid CashierUserId,
+    string CashierDisplayName,
+    DateTimeOffset OpenedAtUtc,
+    DateTimeOffset ClosedAtUtc,
+    Money OpeningCash,
+    Money GrossSales,
+    Money DiscountTotal,
+    Money NetSales,
+    Money CashSales,
+    Money NonCashSales,
+    int TransactionCount,
+    Money ExpectedClosingCash,
+    Money? DeclaredClosingCash,
+    Money? Variance,
+    CashierSessionStatus CloseStatus,
+    string? CloseNotes,
+    int SnapshotVersion,
+    string SnapshotHash,
+    DateTimeOffset CreatedAtUtc);
+
 public sealed record AuditLogReadModel(
     Guid Id,
     Guid? UserId,
