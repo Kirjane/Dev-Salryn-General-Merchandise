@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { closeHostShift, fetchHostShift, openHostShift, submitCheckout, type CheckoutEnvelope } from "../api/checkout";
+import { closeHostShift, fetchHostShift, openHostShift, submitCheckout, type CheckoutEnvelope, type HostShiftReport } from "../api/checkout";
 import { ApiError } from "../api/http";
 import { fastAddUnknownBarcode } from "../api/fastAddProduct";
 import { fetchProducts, fetchProductUnits, type ProductListItem } from "../api/products";
@@ -30,6 +30,16 @@ function exactBarcodeMatch(products: ProductListItem[], barcode: string): Produc
   const normalized = normalizeBarcode(barcode);
   if (!normalized) return null;
   return products.find((product) => normalizeBarcode(product.barcode) === normalized) ?? null;
+}
+
+function varianceLabel(value: number | null): string {
+  if (value === null || value === 0) return "Balanced";
+  return value > 0 ? `Excess ${fromCents(value)}` : `Shortage ${fromCents(Math.abs(value))}`;
+}
+
+function varianceTone(value: number | null): "success" | "warning" | "danger" {
+  if (value === null || value === 0) return "success";
+  return value > 0 ? "warning" : "danger";
 }
 
 export function describeCheckoutBackendError(error: unknown): string {
@@ -97,6 +107,10 @@ export function CheckoutPage() {
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [openingCash, setOpeningCash] = useState("0.00");
+  const [showCloseShift, setShowCloseShift] = useState(false);
+  const [closingCash, setClosingCash] = useState("");
+  const [closingNotes, setClosingNotes] = useState("");
+  const [lastShiftReport, setLastShiftReport] = useState<HostShiftReport | null>(null);
   const [backendMessage, setBackendMessage] = useState<string | null>(null);
   const [checkoutResult, setCheckoutResult] = useState<CheckoutEnvelope | null>(null);
   const [completedSale, setCompletedSale] = useState<CompletedSaleState | null>(null);
@@ -170,11 +184,17 @@ export function CheckoutPage() {
       if (event.key === "F9") { event.preventDefault(); if (canReviewCheckout && !showConfirmCheckout && !completedSale) setShowConfirmCheckout(true); return; }
       if (event.key === "Enter" && showConfirmCheckout) { event.preventDefault(); void handleSubmitCheckout(); return; }
       if (event.key === "F5" && completedSale) { event.preventDefault(); void startNewSale(); return; }
-      if (event.key === "Escape") { if (showConfirmCheckout) setShowConfirmCheckout(false); if (showFastAdd) setShowFastAdd(false); if (completedSale) setCompletedSale(null); }
+      if (event.key === "Escape") {
+        if (showConfirmCheckout) setShowConfirmCheckout(false);
+        if (showFastAdd) setShowFastAdd(false);
+        if (showCloseShift && !isClosingShift) setShowCloseShift(false);
+        if (lastShiftReport) setLastShiftReport(null);
+        if (completedSale) setCompletedSale(null);
+      }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canReviewCheckout, completedSale, showConfirmCheckout, showFastAdd]);
+  }, [canReviewCheckout, completedSale, isClosingShift, lastShiftReport, showCloseShift, showConfirmCheckout, showFastAdd]);
 
   useEffect(() => { if (!fastAddUnitId && unitsQuery.data && unitsQuery.data.length > 0) setFastAddUnitId(unitsQuery.data[0].id); }, [fastAddUnitId, unitsQuery.data]);
   useEffect(() => {
@@ -254,9 +274,45 @@ export function CheckoutPage() {
   function clearCart() { checkoutRequestIdRef.current = null; setCartLines([]); setCashAmount(""); setCheckoutResult(null); setCompletedSale(null); setPrintResult(null); setBarcodeStatus(null); setShowConfirmCheckout(false); setAttemptState(initialAttemptState); setBackendMessage(null); }
   async function startNewSale() { clearCart(); await refreshShiftAndProducts(); }
   async function refreshShiftAndProducts() { setBackendMessage(null); await Promise.all([sessionQuery.refetch(), shiftQuery.refetch(), productsQuery.refetch(), unitsQuery.refetch()]); setLastRefreshAt(new Date().toISOString()); }
-  async function handleOpenShift() { setBackendMessage(null); setIsOpeningShift(true); try { await openHostShift({ openingCashCents: toCents(openingCash) }); setBackendMessage(null); notify.success("Shift opened", "Checkout is ready for sales."); await Promise.all([shiftQuery.refetch(), productsQuery.refetch(), unitsQuery.refetch()]); setLastRefreshAt(new Date().toISOString()); } catch (error) { const description = describeCheckoutBackendError(error); setBackendMessage(description); notify.error("Shift was not opened", safeNotificationDescription(new Error(description), "Review the opening cash and try again.")); } finally { setIsOpeningShift(false); } }
+  async function handleOpenShift() { setBackendMessage(null); setIsOpeningShift(true); try { await openHostShift({ openingCashCents: toCents(openingCash) }); setLastShiftReport(null); setClosingCash(""); setClosingNotes(""); setBackendMessage(null); notify.success("Shift opened", "Checkout is ready for sales."); await Promise.all([shiftQuery.refetch(), productsQuery.refetch(), unitsQuery.refetch()]); setLastRefreshAt(new Date().toISOString()); } catch (error) { const description = describeCheckoutBackendError(error); setBackendMessage(description); notify.error("Shift was not opened", safeNotificationDescription(new Error(description), "Review the opening cash and try again.")); } finally { setIsOpeningShift(false); } }
   async function handleAddCustomer() { if (!newCustomerName.trim()) return; try { const customer = await createCustomer({ fullName: newCustomerName.trim(), phone: newCustomerPhone.trim() || undefined }); await customersQuery.refetch(); setCustomerId(customer.id); setShowAddCustomer(false); setNewCustomerName(""); setNewCustomerPhone(""); notify.success("Customer added", "The customer is selected for this Utang sale."); } catch (error) { notify.error("Customer was not added", safeNotificationDescription(error, "Check the customer details and permissions.")); } }
-  async function handleCloseShift() { setBackendMessage(null); setIsClosingShift(true); try { const result = await closeHostShift(); clearCart(); setBackendMessage(result.message); notify.success("Shift closed", "The cashier shift is closed."); await shiftQuery.refetch(); setLastRefreshAt(new Date().toISOString()); } catch (error) { const description = describeCheckoutBackendError(error); setBackendMessage(description); notify.error("Shift was not closed", safeNotificationDescription(new Error(description), "Review the current shift and try again.")); } finally { setIsClosingShift(false); } }
+
+  function beginCloseShift() {
+    setClosingCash("");
+    setClosingNotes("");
+    setBackendMessage(null);
+    setShowCloseShift(true);
+  }
+
+  async function handleCloseShift() {
+    if (isClosingShift) return;
+    const parsedClosingCash = Number(closingCash);
+    if (!closingCash.trim() || !Number.isFinite(parsedClosingCash) || parsedClosingCash < 0) {
+      notify.warning("Closing declaration required", "Enter the actual cash physically counted in the drawer before closing the shift.");
+      return;
+    }
+
+    setBackendMessage(null);
+    setIsClosingShift(true);
+    try {
+      const result = await closeHostShift({ closingCashCents: Math.round(parsedClosingCash * 100), notes: closingNotes.trim() || undefined });
+      if (!result.report) throw new Error("Shift closed but the finalized cashier session report was not returned.");
+      clearCart();
+      setShowCloseShift(false);
+      setClosingCash("");
+      setClosingNotes("");
+      setLastShiftReport(result.report);
+      setBackendMessage(result.message);
+      notify.success("Shift closed", "Declaration accepted. The immutable session sales report is now finalized.");
+      await shiftQuery.refetch();
+      setLastRefreshAt(new Date().toISOString());
+    } catch (error) {
+      const description = describeCheckoutBackendError(error);
+      setBackendMessage(description);
+      notify.error("Shift was not closed", safeNotificationDescription(new Error(description), "Review the closing declaration and try again."));
+    } finally { setIsClosingShift(false); }
+  }
+
   function reviewCheckout() { if (!canReviewCheckout) { const description = cartValidationMessage ?? "Checkout is not ready."; setBackendMessage(description); notify.warning("Sale is not ready", description); return; } setBackendMessage(null); setShowConfirmCheckout(true); }
 
   async function handleSubmitCheckout() {
@@ -330,7 +386,7 @@ export function CheckoutPage() {
   return (
     <div className="min-w-0 space-y-3 overflow-hidden">
       <CommandBar compact title="POS Checkout" subtitle="Scan, sell, and take payment." status={<div className="flex flex-wrap items-center gap-2"><StatusPill tone={sessionQuery.data?.isAuthenticated ? "success" : "warning"}>{operatorLabel}</StatusPill><StatusPill tone={shiftOpen ? "success" : "warning"}>Shift {shift?.shiftState ?? "Unknown"}</StatusPill></div>} actions={<Button size="sm" variant="secondary" onClick={() => void refreshShiftAndProducts()} disabled={shiftQuery.isFetching || productsQuery.isFetching || sessionQuery.isFetching}>{shiftQuery.isFetching || productsQuery.isFetching || sessionQuery.isFetching ? "Refreshing..." : "Refresh"}</Button>} />
-      <Card className="border-slate-300"><CardBody className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 py-2 text-xs"><span className="min-w-0"><span className="font-semibold uppercase tracking-wide text-slate-500">Operator:</span> <span className="font-semibold text-slate-950">{operatorLabel}</span> <span className="text-slate-500">({roleLabel})</span></span><span className="flex items-center gap-2"><span className="font-semibold uppercase tracking-wide text-slate-500">Shift:</span><StatusPill tone={shiftOpen ? "success" : "warning"}>{shift?.shiftState ?? "Unknown"}</StatusPill><span className="font-mono text-slate-500">{shortId(shift?.shiftId)}</span></span><span className="min-w-0 text-slate-600"><span className="font-semibold uppercase tracking-wide text-slate-500">Opened:</span> {shift?.openedAtUtc ? formatDateTime(shift.openedAtUtc) : "No open shift"} · Cash {fromCents(shift?.openingCashCents)}</span><span className="ml-auto">{shiftOpen ? <Button size="sm" variant="danger" onClick={() => void handleCloseShift()} disabled={isClosingShift}>{isClosingShift ? "Closing..." : "Close Shift"}</Button> : null}</span></CardBody></Card>
+      <Card className="border-slate-300"><CardBody className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 py-2 text-xs"><span className="min-w-0"><span className="font-semibold uppercase tracking-wide text-slate-500">Operator:</span> <span className="font-semibold text-slate-950">{operatorLabel}</span> <span className="text-slate-500">({roleLabel})</span></span><span className="flex items-center gap-2"><span className="font-semibold uppercase tracking-wide text-slate-500">Shift:</span><StatusPill tone={shiftOpen ? "success" : "warning"}>{shift?.shiftState ?? "Unknown"}</StatusPill><span className="font-mono text-slate-500">{shortId(shift?.shiftId)}</span></span><span className="min-w-0 text-slate-600"><span className="font-semibold uppercase tracking-wide text-slate-500">Opened:</span> {shift?.openedAtUtc ? formatDateTime(shift.openedAtUtc) : "No open shift"} · Cash {fromCents(shift?.openingCashCents)}</span><span className="ml-auto">{shiftOpen ? <Button size="sm" variant="danger" onClick={beginCloseShift} disabled={isClosingShift}>{isClosingShift ? "Closing..." : "Close Shift"}</Button> : null}</span></CardBody></Card>
       {backendMessage ? <Alert tone={completedSale ? "success" : "warning"}>{backendMessage}</Alert> : null}
       {shiftQuery.isLoading ? <LoadingState label="Reading host shift..." /> : null}
       {shiftQuery.isError ? <ErrorState message={describeCheckoutBackendError(shiftQuery.error)} /> : null}
@@ -360,6 +416,10 @@ export function CheckoutPage() {
       )}
 
       <details className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-card"><summary className="cursor-pointer text-sm font-semibold text-slate-900">Checkout diagnostics</summary><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-4"><p>Session: {sessionQuery.isLoading ? "Loading..." : sessionQuery.data?.isAuthenticated ? `Authenticated as ${operatorLabel}` : "Not authenticated"}</p><p>Shift status: {shift?.shiftState ?? "Unknown"}</p><p>Permission required: Sales.Create</p><p>Product source: local product catalog</p><p>Cart line count: {cartLines.length}</p><p>Cart item quantity: {formatQuantity(itemQuantityTotal)}</p><p>Cart total: {formatMoney(subtotal)}</p><p>Cash tendered: {fromCents(cashCents)}</p><p>Local validation: {cartValidationMessage ?? "Ready for review"}</p><p>Submit lock: {isSubmittingCheckout ? "Locked" : "Unlocked"}</p><p>Barcode status: {barcodeStatus ?? "NotAttempted"}</p><p>Fast Add: {showFastAdd ? "Open" : "Closed"}</p><p>Print status: {printResult?.status ?? "NotAttempted"}</p><p>Last checkout HTTP status: {attemptState.httpStatus ?? "—"}</p><p>Last backend code: {attemptState.backendCode ?? "—"}</p><p>Last checkout status: {attemptState.checkoutStatus ?? "—"}</p><p>Last receipt number: {attemptState.receiptNumber ?? "—"}</p><p>Last sale ID: {attemptState.saleId ?? "—"}</p><p>Last refresh: {lastRefreshAt ? formatDateTime(lastRefreshAt) : "—"}</p></div></details>
+
+      {showCloseShift ? <Dialog title="Close Cashier Shift" onClose={() => { if (!isClosingShift) setShowCloseShift(false); }} footer={<><Button variant="secondary" onClick={() => setShowCloseShift(false)} disabled={isClosingShift}>Cancel</Button><Button variant="danger" onClick={() => void handleCloseShift()} disabled={isClosingShift || !closingCash.trim()}>{isClosingShift ? "Finalizing..." : "Declare Cash and Close"}</Button></>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="warning" title="Blind cash declaration">Count the physical cash in the drawer and enter the actual amount below. Gross sales, expected closing cash, and cash variance are intentionally hidden until this declaration is submitted and the shift is finalized.</Alert><div className="rounded-lg border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Shift reference</p><p className="mt-1 font-mono text-sm text-slate-800">{shift?.shiftId ?? "—"}</p><p className="mt-2 text-xs text-slate-500">Opened {shift?.openedAtUtc ? formatDateTime(shift.openedAtUtc) : "—"} · Opening cash {fromCents(shift?.openingCashCents)}</p></div><div><label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Actual cash counted</label><TextInput className="min-h-12 text-lg font-semibold" value={closingCash} onChange={(event) => setClosingCash(event.target.value)} placeholder="0.00" inputMode="decimal" autoFocus /><p className="mt-1 text-xs text-slate-500">Enter the physical drawer count. Salryn does not reveal the expected amount before submission.</p></div><div><label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Closing notes</label><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} placeholder="Optional note for this session close" /></div></div></Dialog> : null}
+
+      {lastShiftReport ? <Dialog title="Cashier Session Sales Report" onClose={() => setLastShiftReport(null)} footer={<Button variant="success" onClick={() => setLastShiftReport(null)}>Done</Button>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="success" title="Immutable session report">This report was finalized after the closing cash declaration. The stored snapshot cannot be edited or deleted; later corrections must be recorded separately through audited actions.</Alert><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Cashier</p><p className="font-semibold text-slate-950">{lastShiftReport.cashierDisplayName}</p><p className="mt-1 font-mono text-xs text-slate-500">{shortId(lastShiftReport.cashierUserId)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Session</p><p className="font-mono font-semibold text-slate-950">{shortId(lastShiftReport.shiftId)}</p><p className="mt-1 text-xs text-slate-500">{formatDateTime(lastShiftReport.openedAtUtc)} → {formatDateTime(lastShiftReport.closedAtUtc)}</p></div></div><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Gross sales</p><p className="text-lg font-semibold text-slate-950">{fromCents(lastShiftReport.grossSalesCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Discounts</p><p className="text-lg font-semibold text-slate-950">{fromCents(lastShiftReport.discountTotalCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Net sales</p><p className="text-lg font-semibold text-slate-950">{fromCents(lastShiftReport.netSalesCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Cash sales</p><p className="text-lg font-semibold text-slate-950">{fromCents(lastShiftReport.cashSalesCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Non-cash sales</p><p className="text-lg font-semibold text-slate-950">{fromCents(lastShiftReport.nonCashSalesCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Transactions</p><p className="text-lg font-semibold text-slate-950">{lastShiftReport.transactionCount}</p></div></div><div className="rounded-xl border border-slate-300 bg-slate-50 p-4"><p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-600">Cash reconciliation</p><div className="grid gap-3 sm:grid-cols-4"><div><p className="text-xs text-slate-500">Opening cash</p><p className="font-semibold text-slate-950">{fromCents(lastShiftReport.openingCashCents)}</p></div><div><p className="text-xs text-slate-500">Expected closing</p><p className="font-semibold text-slate-950">{fromCents(lastShiftReport.expectedClosingCashCents)}</p></div><div><p className="text-xs text-slate-500">Declared closing</p><p className="font-semibold text-slate-950">{fromCents(lastShiftReport.declaredClosingCashCents)}</p></div><div><p className="text-xs text-slate-500">Variance</p><StatusPill tone={varianceTone(lastShiftReport.varianceCents)}>{varianceLabel(lastShiftReport.varianceCents)}</StatusPill></div></div></div><details className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600"><summary className="cursor-pointer font-semibold text-slate-800">Integrity details</summary><p className="mt-2">Snapshot version {lastShiftReport.snapshotVersion}</p><p className="mt-1 break-all font-mono">SHA-256: {lastShiftReport.snapshotHash}</p><p className="mt-1">Finalized {formatDateTime(lastShiftReport.createdAtUtc)}</p>{lastShiftReport.closeNotes ? <p className="mt-1">Notes: {lastShiftReport.closeNotes}</p> : null}</details></div></Dialog> : null}
 
       {showConfirmCheckout ? <Dialog title="Review Checkout" onClose={() => setShowConfirmCheckout(false)} footer={<><Button variant="secondary" onClick={() => setShowConfirmCheckout(false)} disabled={isSubmittingCheckout}>Cancel</Button><Button variant="success" onClick={() => void handleSubmitCheckout()} disabled={isSubmittingCheckout || !canReviewCheckout}>{isSubmittingCheckout ? "Committing..." : "Confirm Sale"}</Button></>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="warning" title="Final review before sale commit">Sale commits only after Confirm Sale. Printing is attempted only after a committed sale and only when Print Receipt is clicked.</Alert><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Cart</p><p className="text-lg font-semibold text-slate-950">{cartLines.length} line(s) · {formatQuantity(itemQuantityTotal)} item(s)</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Total</p><p className="text-lg font-semibold text-slate-950">{formatMoney(subtotal)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Cash tendered</p><p className="text-lg font-semibold text-slate-950">{fromCents(cashCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Change</p><p className="text-lg font-semibold text-emerald-700">{fromCents(estimatedChangeCents)}</p></div></div><div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200">{cartLines.map((line) => <div key={line.product.id} className="flex justify-between gap-3 border-b border-slate-100 px-3 py-2 last:border-b-0"><div><p className="font-semibold text-slate-900">{line.product.name}</p><p className="text-xs text-slate-500">{formatQuantity(line.quantity)} × {formatMoney(line.product.sellingPrice)}</p></div><p className="font-semibold text-slate-900">{formatMoney(line.quantity * line.product.sellingPrice)}</p></div>)}</div></div></Dialog> : null}
       {showAddCustomer ? <Dialog title="Add Utang customer" onClose={() => setShowAddCustomer(false)} footer={<><Button variant="secondary" onClick={() => setShowAddCustomer(false)}>Cancel</Button><Button onClick={() => void handleAddCustomer()} disabled={!newCustomerName.trim()}>Add and select</Button></>}><div className="grid gap-3"><div><label className="mb-1 block text-xs font-semibold uppercase text-slate-500">Full name</label><TextInput value={newCustomerName} onChange={(event) => setNewCustomerName(event.target.value)} /></div><div><label className="mb-1 block text-xs font-semibold uppercase text-slate-500">Phone</label><TextInput value={newCustomerPhone} onChange={(event) => setNewCustomerPhone(event.target.value)} /></div></div></Dialog> : null}
