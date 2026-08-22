@@ -33,6 +33,10 @@ public interface ICashierSessionService
         Guid sessionId,
         CancellationToken cancellationToken = default);
 
+    Task<Result<CashierSessionReportReadModel?>> FindReportBySessionIdAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default);
+
     Task<Result<CashierSessionReadModel>> OpenAsync(
         OpenCashierSessionRequest request,
         CancellationToken cancellationToken = default);
@@ -85,6 +89,20 @@ public sealed class CashierSessionService : ICashierSessionService
         }
 
         return _readRepository.FindByIdAsync(sessionId, cancellationToken);
+    }
+
+    public Task<Result<CashierSessionReportReadModel?>> FindReportBySessionIdAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (sessionId == Guid.Empty)
+        {
+            return Task.FromResult(Result<CashierSessionReportReadModel?>.Fail(Error.Validation(
+                "CashierSessionReports.InvalidSessionId",
+                "Cashier session ID is required.")));
+        }
+
+        return _readRepository.FindReportBySessionIdAsync(sessionId, cancellationToken);
     }
 
     public async Task<Result<CashierSessionReadModel>> OpenAsync(
