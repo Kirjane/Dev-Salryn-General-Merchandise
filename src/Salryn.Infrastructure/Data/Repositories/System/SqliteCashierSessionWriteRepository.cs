@@ -364,14 +364,26 @@ public sealed class SqliteCashierSessionWriteRepository :
             sales.Transaction = transaction;
             sales.CommandText = """
                 SELECT
-                    COALESCE(SUM(subtotal_cents + discount_cents), 0),
-                    COALESCE(SUM(discount_cents), 0),
-                    COALESCE(SUM(total_cents), 0),
-                    COALESCE(SUM(change_cents), 0),
+                    COALESCE(SUM(
+                        s.total_cents
+                        + s.discount_cents
+                        + COALESCE(line_discounts.line_discount_cents, 0)
+                    ), 0),
+                    COALESCE(SUM(
+                        s.discount_cents
+                        + COALESCE(line_discounts.line_discount_cents, 0)
+                    ), 0),
+                    COALESCE(SUM(s.total_cents), 0),
+                    COALESCE(SUM(s.change_cents), 0),
                     COUNT(*)
-                FROM sales
-                WHERE cashier_session_id = $sessionId
-                  AND status = $completedStatus;
+                FROM sales s
+                LEFT JOIN (
+                    SELECT sale_id, SUM(discount_cents) AS line_discount_cents
+                    FROM sale_items
+                    GROUP BY sale_id
+                ) line_discounts ON line_discounts.sale_id = s.id
+                WHERE s.cashier_session_id = $sessionId
+                  AND s.status = $completedStatus;
                 """;
             sales.Parameters.AddWithValue("$sessionId", source.SessionId.ToString("D"));
             sales.Parameters.AddWithValue("$completedStatus", Convert.ToInt32(SaleStatus.Completed));
@@ -382,7 +394,7 @@ public sealed class SqliteCashierSessionWriteRepository :
             discountTotalCents = reader.GetInt64(1);
             netSalesCents = reader.GetInt64(2);
             totalChangeCents = reader.GetInt64(3);
-            transactionCount = reader.GetInt32(4);
+            transactionCount = checked((int)reader.GetInt64(4));
         }
 
         long cashTenderCents;
@@ -413,26 +425,32 @@ public sealed class SqliteCashierSessionWriteRepository :
 
         int snapshotVersion = 1;
         DateTimeOffset createdAt = DateTimeOffset.UtcNow;
+        string normalizedCloseNotes = string.IsNullOrWhiteSpace(closeNotes)
+            ? string.Empty
+            : closeNotes.Trim();
 
-        string canonical = string.Join('|',
+        string[] canonicalFields =
+        {
             source.SessionId.ToString("D"),
             source.UserId.ToString("D"),
             source.OpenedAtUtc.ToString("O"),
             closedAt.ToString("O"),
-            source.OpeningCashCents,
-            grossSalesCents,
-            discountTotalCents,
-            netSalesCents,
-            cashSalesCents,
-            nonCashSalesCents,
-            transactionCount,
-            expectedClosingCashCents,
+            source.OpeningCashCents.ToString(),
+            grossSalesCents.ToString(),
+            discountTotalCents.ToString(),
+            netSalesCents.ToString(),
+            cashSalesCents.ToString(),
+            nonCashSalesCents.ToString(),
+            transactionCount.ToString(),
+            expectedClosingCashCents.ToString(),
             declaredCash?.Cents.ToString() ?? "NULL",
             varianceCents?.ToString() ?? "NULL",
-            Convert.ToInt32(closeStatus),
-            closeNotes?.Trim() ?? string.Empty,
-            snapshotVersion);
+            Convert.ToInt32(closeStatus).ToString(),
+            normalizedCloseNotes,
+            snapshotVersion.ToString()
+        };
 
+        string canonical = string.Join("|", canonicalFields);
         string snapshotHash = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
 
@@ -449,7 +467,7 @@ public sealed class SqliteCashierSessionWriteRepository :
             declaredCash?.Cents,
             varianceCents,
             closeStatus,
-            string.IsNullOrWhiteSpace(closeNotes) ? null : closeNotes.Trim(),
+            string.IsNullOrEmpty(normalizedCloseNotes) ? null : normalizedCloseNotes,
             snapshotVersion,
             snapshotHash,
             createdAt);
@@ -558,8 +576,16 @@ public sealed class SqliteCashierSessionWriteRepository :
         command.Parameters.AddWithValue("$noncashSalesCents", snapshot.NonCashSalesCents);
         command.Parameters.AddWithValue("$transactionCount", snapshot.TransactionCount);
         command.Parameters.AddWithValue("$expectedClosingCashCents", snapshot.ExpectedClosingCashCents);
-        command.Parameters.AddWithValue("$declaredClosingCashCents", snapshot.DeclaredClosingCashCents ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("$varianceCents", snapshot.VarianceCents ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$declaredClosingCashCents",
+            snapshot.DeclaredClosingCashCents.HasValue
+                ? snapshot.DeclaredClosingCashCents.Value
+                : DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$varianceCents",
+            snapshot.VarianceCents.HasValue
+                ? snapshot.VarianceCents.Value
+                : DBNull.Value);
         command.Parameters.AddWithValue("$closeStatus", Convert.ToInt32(snapshot.CloseStatus));
         command.Parameters.AddWithValue("$closeNotes", DbNullableText(snapshot.CloseNotes));
         command.Parameters.AddWithValue("$snapshotVersion", snapshot.SnapshotVersion);
