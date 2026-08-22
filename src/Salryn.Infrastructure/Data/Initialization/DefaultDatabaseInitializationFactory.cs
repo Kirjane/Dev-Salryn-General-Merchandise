@@ -45,6 +45,7 @@ public static class DefaultDatabaseInitializationFactory
         // Version 23 adds durable host checkout request reconciliation.
         // Version 24 adds durable receivable collection request reconciliation.
         // Version 25 adds immutable per-cashier-session close reports for Salryn Cafe.
+        // Version 26 adds the append-only Cafe cash movement ledger and backfills retained cash for completed session sales.
         IDatabaseMigration[] migrations =
         {
             new InitialSchemaMigration(),
@@ -71,7 +72,8 @@ public static class DefaultDatabaseInitializationFactory
             new AccountsReceivableSchemaMigration(),
             new HostCheckoutRequestSchemaMigration(),
             new ReceivableCollectionRequestSchemaMigration(),
-            new CashierSessionReportSchemaMigration()
+            new CashierSessionReportSchemaMigration(),
+            new CashMovementLedgerSchemaMigration()
         };
 
         MigrationRunner migrationRunner = new(connectionFactory, migrations);

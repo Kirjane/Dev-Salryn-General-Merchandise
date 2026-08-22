@@ -20,6 +20,18 @@ public enum PaymentMethod
     AccountsReceivable = 2
 }
 
+public enum CashMovementType
+{
+    SaleCashReceipt = 1,
+    ReceivableCashCollection = 2,
+    CashIn = 3,
+    InventoryPurchase = 4,
+    OperationalExpense = 5,
+    CashRefund = 6,
+    CashOut = 7,
+    Reversal = 8
+}
+
 public enum StockMovementType
 {
     Sale = 1,
