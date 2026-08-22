@@ -44,6 +44,7 @@ public static class DefaultDatabaseInitializationFactory
         // Version 22 adds the U1 accounts receivable ledger.
         // Version 23 adds durable host checkout request reconciliation.
         // Version 24 adds durable receivable collection request reconciliation.
+        // Version 25 adds immutable per-cashier-session close reports for Salryn Cafe.
         IDatabaseMigration[] migrations =
         {
             new InitialSchemaMigration(),
@@ -69,7 +70,8 @@ public static class DefaultDatabaseInitializationFactory
             new RemotePosCheckoutRequestSchemaMigration(),
             new AccountsReceivableSchemaMigration(),
             new HostCheckoutRequestSchemaMigration(),
-            new ReceivableCollectionRequestSchemaMigration()
+            new ReceivableCollectionRequestSchemaMigration(),
+            new CashierSessionReportSchemaMigration()
         };
 
         MigrationRunner migrationRunner = new(connectionFactory, migrations);
