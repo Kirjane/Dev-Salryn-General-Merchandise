@@ -43,9 +43,10 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             ON cash_movements(reference_type, reference_id);
             """);
 
+        // One original retained-cash movement per sale regardless of caller-provided reference text.
         Execute(connection, transaction, $"""
             CREATE UNIQUE INDEX idx_cash_movements_sale_cash_receipt
-            ON cash_movements(reference_type, reference_id, movement_type)
+            ON cash_movements(reference_id)
             WHERE movement_type = {Convert.ToInt32(CashMovementType.SaleCashReceipt)};
             """);
 
@@ -68,6 +69,31 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             BEFORE DELETE ON cash_movements
             BEGIN
                 SELECT RAISE(ABORT, 'cash movements are append-only');
+            END;
+            """);
+
+        // A SaleCashReceipt is not a generic cash entry. It must point to the exact persisted
+        // sale/cashier/session that owns the physical drawer effect.
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_cash_movements_sale_receipt_shape
+            BEFORE INSERT ON cash_movements
+            WHEN NEW.movement_type = {Convert.ToInt32(CashMovementType.SaleCashReceipt)}
+            BEGIN
+                SELECT CASE
+                    WHEN UPPER(TRIM(NEW.reference_type)) <> 'SALE'
+                    THEN RAISE(ABORT, 'sale cash movement reference type must be SALE')
+                END;
+
+                SELECT CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM sales source_sale
+                        WHERE source_sale.id = NEW.reference_id
+                          AND source_sale.cashier_session_id = NEW.cashier_session_id
+                          AND source_sale.cashier_user_id = NEW.actor_user_id
+                    )
+                    THEN RAISE(ABORT, 'sale cash movement must match source sale cashier session and actor')
+                END;
             END;
             """);
 
