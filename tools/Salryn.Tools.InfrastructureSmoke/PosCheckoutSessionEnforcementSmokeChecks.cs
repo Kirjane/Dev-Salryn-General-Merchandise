@@ -9,8 +9,6 @@ internal static class PosCheckoutSessionEnforcementSmokeChecks
 {
     public static void Run(string projectRoot)
     {
-        _ = projectRoot;
-
         Console.WriteLine("===== POS CHECKOUT SESSION ENFORCEMENT SMOKE CHECKS =====");
 
         Guid cashierId = Guid.NewGuid();
@@ -120,6 +118,9 @@ internal static class PosCheckoutSessionEnforcementSmokeChecks
 
         Console.WriteLine("POS checkout session enforcement smoke checks succeeded.");
         Console.WriteLine();
+
+        // Cafe M1A extends this checkout gate with real SQLite cash-ledger integration coverage.
+        CashMovementLedgerSmokeChecks.Run(projectRoot);
     }
 
     private static Sale CreateSale(Guid cashierUserId, Guid? cashierSessionId)
