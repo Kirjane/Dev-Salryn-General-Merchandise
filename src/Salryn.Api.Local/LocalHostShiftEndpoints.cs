@@ -64,6 +64,7 @@ internal static class LocalHostShiftEndpoints
         });
 
         app.MapPost("/api/shift/close", async (
+            HostOperatorShiftCloseRequest request,
             HttpContext httpContext,
             LocalApiSessionService sessions,
             HostOperatorApiServices hostOperator,
@@ -84,7 +85,39 @@ internal static class LocalHostShiftEndpoints
             }
 
             HostOperatorShiftOperationResult result = await hostOperator.ShiftService
-                .CloseShiftAsync(session.UserId, cancellationToken)
+                .CloseShiftAsync(
+                    session.UserId,
+                    request.ClosingCashCents,
+                    request.Notes,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            return ToShiftResult(result);
+        });
+
+        app.MapGet("/api/shift/{shiftId:guid}/report", async (
+            Guid shiftId,
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            HostOperatorApiServices hostOperator,
+            CancellationToken cancellationToken) =>
+        {
+            if (LocalApiPermissionGuards.RequirePermission(
+                    httpContext,
+                    sessions,
+                    LocalApiPermissions.ShiftOpenClose) is IResult unauthorized)
+            {
+                return unauthorized;
+            }
+
+            LocalApiSession? session = GetRequiredSession(httpContext, sessions);
+            if (session is null)
+            {
+                return AuthenticationRequired();
+            }
+
+            HostOperatorShiftOperationResult result = await hostOperator.ShiftService
+                .ReadReportAsync(session.UserId, shiftId, cancellationToken)
                 .ConfigureAwait(false);
 
             return ToShiftResult(result);
@@ -119,6 +152,10 @@ internal static class LocalHostShiftEndpoints
             int statusCode = result.Code switch
             {
                 "HostOperator.Shift.NoneToClose" => StatusCodes.Status409Conflict,
+                "HostOperator.Shift.ReportNotFound" => StatusCodes.Status404NotFound,
+                "HostOperator.Shift.ReportForbidden" => StatusCodes.Status403Forbidden,
+                "CashierSessionReports.AlreadyFinalized" => StatusCodes.Status409Conflict,
+                "CashierSessions.ConcurrentClose" => StatusCodes.Status409Conflict,
                 _ => StatusCodes.Status400BadRequest
             };
 
@@ -135,7 +172,8 @@ internal static class LocalHostShiftEndpoints
         {
             code = result.Code,
             message = result.Message,
-            shift = result.Shift
+            shift = result.Shift,
+            report = result.Report
         });
     }
 }
