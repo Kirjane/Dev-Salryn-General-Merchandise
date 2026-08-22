@@ -69,7 +69,7 @@ idx_cash_movements_reference
     (reference_type, reference_id)
 
 idx_cash_movements_sale_cash_receipt UNIQUE PARTIAL
-    (reference_type, reference_id, movement_type)
+    (reference_id)
     WHERE movement_type = SaleCashReceipt
 
 idx_cash_movements_single_reversal UNIQUE PARTIAL
@@ -77,16 +77,19 @@ idx_cash_movements_single_reversal UNIQUE PARTIAL
     WHERE reversal_of_movement_id IS NOT NULL
 ```
 
-The sale partial unique index is the database backstop for exactly-once drawer effect. Request-level idempotency remains required and is not replaced by this index.
+The sale partial unique index is the database backstop for exactly-once drawer effect. It is keyed by the source sale ID rather than caller-provided reference text. Request-level idempotency remains required and is not replaced by this index.
 
 ## Integrity triggers
 
 ```text
 trg_cash_movements_no_update
 trg_cash_movements_no_delete
+trg_cash_movements_sale_receipt_shape
 trg_cash_movements_reversal_shape
 trg_cash_movements_nonreversal_has_no_source
 ```
+
+`trg_cash_movements_sale_receipt_shape` requires a `SaleCashReceipt` to use `reference_type = SALE` and to match an existing source sale's cashier session and cashier actor.
 
 The reversal-shape trigger requires an existing non-reversal original movement in the same cashier session and an exact opposite delta.
 
