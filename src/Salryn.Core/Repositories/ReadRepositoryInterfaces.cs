@@ -114,6 +114,10 @@ public interface ICashierSessionReadRepository
     Task<Result<CashierSessionReadModel?>> FindByIdAsync(
         Guid sessionId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<CashierSessionReportReadModel?>> FindReportBySessionIdAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IAuditReadRepository
