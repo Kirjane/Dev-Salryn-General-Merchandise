@@ -1,4 +1,7 @@
-﻿using Microsoft.Data.Sqlite;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Salryn.Core.Common;
 using Salryn.Core.Models;
 using Salryn.Core.Repositories;
@@ -60,7 +63,7 @@ public sealed class SqliteCashierSessionWriteRepository :
                 "CashierSessions.InvalidReference",
                 "Cashier session contains an invalid user reference.")));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
             return Task.FromResult(Unexpected("CashierSessions.OpenFailed", ex));
         }
@@ -87,11 +90,35 @@ public sealed class SqliteCashierSessionWriteRepository :
             using var connection = CreateOpenConnection();
             using var transaction = connection.BeginTransaction();
 
-            int affectedRows = CloseSession(
+            SessionSource? source = ReadOpenSessionSource(
                 connection,
                 transaction,
                 sessionId,
-                userId,
+                userId);
+
+            if (source is null)
+            {
+                transaction.Rollback();
+                return Task.FromResult(Result.Fail(Error.NotFound(
+                    "CashierSessions.NotFoundOrNotOpen",
+                    "Cashier session was not found or is not open.")));
+            }
+
+            DateTimeOffset closedAt = DateTimeOffset.UtcNow;
+            SessionFinancialSnapshot snapshot = BuildFinancialSnapshot(
+                connection,
+                transaction,
+                source,
+                countedCash,
+                CashierSessionStatus.Closed,
+                notes,
+                closedAt);
+
+            int affectedRows = FinalizeSession(
+                connection,
+                transaction,
+                source,
+                snapshot,
                 countedCash,
                 notes,
                 CashierSessionStatus.Closed);
@@ -99,14 +126,15 @@ public sealed class SqliteCashierSessionWriteRepository :
             if (affectedRows == 0)
             {
                 transaction.Rollback();
-
-                return Task.FromResult(Result.Fail(Error.NotFound(
-                    "CashierSessions.NotFoundOrNotOpen",
-                    "Cashier session was not found or is not open.")));
+                return Task.FromResult(Result.Fail(Error.Conflict(
+                    "CashierSessions.ConcurrentClose",
+                    "Cashier session was closed by another operation.")));
             }
 
-            transaction.Commit();
+            InsertImmutableReport(connection, transaction, source, snapshot);
+            InsertCloseAudit(connection, transaction, source, snapshot, userId);
 
+            transaction.Commit();
             return Task.FromResult(Result.Success());
         }
         catch (SqliteException ex) when (IsForeignKeyConstraintViolation(ex))
@@ -115,7 +143,13 @@ public sealed class SqliteCashierSessionWriteRepository :
                 "CashierSessions.InvalidReference",
                 "Cashier session close contains an invalid user reference.")));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            return Task.FromResult(Result.Fail(Error.Conflict(
+                "CashierSessionReports.AlreadyFinalized",
+                "This cashier session already has a finalized report.")));
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
             return Task.FromResult(Unexpected("CashierSessions.CloseFailed", ex));
         }
@@ -142,25 +176,51 @@ public sealed class SqliteCashierSessionWriteRepository :
             using var connection = CreateOpenConnection();
             using var transaction = connection.BeginTransaction();
 
-            int affectedRows = ForceCloseSession(
+            SessionSource? source = ReadOpenSessionSource(
                 connection,
                 transaction,
                 sessionId,
-                userId,
-                countedCash,
-                reason);
+                userId);
 
-            if (affectedRows == 0)
+            if (source is null)
             {
                 transaction.Rollback();
-
                 return Task.FromResult(Result.Fail(Error.NotFound(
                     "CashierSessions.NotFoundOrNotOpen",
                     "Cashier session was not found or is not open.")));
             }
 
-            transaction.Commit();
+            DateTimeOffset closedAt = DateTimeOffset.UtcNow;
+            SessionFinancialSnapshot snapshot = BuildFinancialSnapshot(
+                connection,
+                transaction,
+                source,
+                countedCash,
+                CashierSessionStatus.ForceClosed,
+                reason,
+                closedAt);
 
+            int affectedRows = FinalizeSession(
+                connection,
+                transaction,
+                source,
+                snapshot,
+                countedCash,
+                reason,
+                CashierSessionStatus.ForceClosed);
+
+            if (affectedRows == 0)
+            {
+                transaction.Rollback();
+                return Task.FromResult(Result.Fail(Error.Conflict(
+                    "CashierSessions.ConcurrentClose",
+                    "Cashier session was closed by another operation.")));
+            }
+
+            InsertImmutableReport(connection, transaction, source, snapshot);
+            InsertCloseAudit(connection, transaction, source, snapshot, userId);
+
+            transaction.Commit();
             return Task.FromResult(Result.Success());
         }
         catch (SqliteException ex) when (IsForeignKeyConstraintViolation(ex))
@@ -169,7 +229,13 @@ public sealed class SqliteCashierSessionWriteRepository :
                 "CashierSessions.InvalidReference",
                 "Cashier session force close contains an invalid user reference.")));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            return Task.FromResult(Result.Fail(Error.Conflict(
+                "CashierSessionReports.AlreadyFinalized",
+                "This cashier session already has a finalized report.")));
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
             return Task.FromResult(Unexpected("CashierSessions.ForceCloseFailed", ex));
         }
@@ -245,61 +311,170 @@ public sealed class SqliteCashierSessionWriteRepository :
         command.ExecuteNonQuery();
     }
 
-    private static int CloseSession(
+    private static SessionSource? ReadOpenSessionSource(
         SqliteConnection connection,
         SqliteTransaction transaction,
         Guid sessionId,
-        Guid userId,
-        Money countedCash,
+        Guid userId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT id, user_id, opened_at, opening_cash_cents
+            FROM cashier_sessions
+            WHERE id = $id
+              AND user_id = $userId
+              AND status = $openStatus
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$id", sessionId.ToString("D"));
+        command.Parameters.AddWithValue("$userId", userId.ToString("D"));
+        command.Parameters.AddWithValue("$openStatus", Convert.ToInt32(CashierSessionStatus.Open));
+
+        using SqliteDataReader reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new SessionSource(
+            Guid.Parse(reader.GetString(0)),
+            Guid.Parse(reader.GetString(1)),
+            DateTimeOffset.Parse(reader.GetString(2)),
+            reader.GetInt64(3));
+    }
+
+    private static SessionFinancialSnapshot BuildFinancialSnapshot(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SessionSource source,
+        Money? declaredCash,
+        CashierSessionStatus closeStatus,
+        string? closeNotes,
+        DateTimeOffset closedAt)
+    {
+        long grossSalesCents;
+        long discountTotalCents;
+        long netSalesCents;
+        long totalChangeCents;
+        int transactionCount;
+
+        using (SqliteCommand sales = connection.CreateCommand())
+        {
+            sales.Transaction = transaction;
+            sales.CommandText = """
+                SELECT
+                    COALESCE(SUM(subtotal_cents + discount_cents), 0),
+                    COALESCE(SUM(discount_cents), 0),
+                    COALESCE(SUM(total_cents), 0),
+                    COALESCE(SUM(change_cents), 0),
+                    COUNT(*)
+                FROM sales
+                WHERE cashier_session_id = $sessionId
+                  AND status = $completedStatus;
+                """;
+            sales.Parameters.AddWithValue("$sessionId", source.SessionId.ToString("D"));
+            sales.Parameters.AddWithValue("$completedStatus", Convert.ToInt32(SaleStatus.Completed));
+
+            using SqliteDataReader reader = sales.ExecuteReader();
+            reader.Read();
+            grossSalesCents = reader.GetInt64(0);
+            discountTotalCents = reader.GetInt64(1);
+            netSalesCents = reader.GetInt64(2);
+            totalChangeCents = reader.GetInt64(3);
+            transactionCount = reader.GetInt32(4);
+        }
+
+        long cashTenderCents;
+        using (SqliteCommand cash = connection.CreateCommand())
+        {
+            cash.Transaction = transaction;
+            cash.CommandText = """
+                SELECT COALESCE(SUM(p.amount_cents), 0)
+                FROM payments p
+                INNER JOIN sales s ON s.id = p.sale_id
+                WHERE s.cashier_session_id = $sessionId
+                  AND s.status = $completedStatus
+                  AND p.method = $cashMethod;
+                """;
+            cash.Parameters.AddWithValue("$sessionId", source.SessionId.ToString("D"));
+            cash.Parameters.AddWithValue("$completedStatus", Convert.ToInt32(SaleStatus.Completed));
+            cash.Parameters.AddWithValue("$cashMethod", Convert.ToInt32(PaymentMethod.Cash));
+            cashTenderCents = Convert.ToInt64(cash.ExecuteScalar() ?? 0L);
+        }
+
+        // Payment rows store tendered cash; change leaves the drawer immediately.
+        long cashSalesCents = Math.Max(0L, checked(cashTenderCents - totalChangeCents));
+        long nonCashSalesCents = Math.Max(0L, checked(netSalesCents - cashSalesCents));
+        long expectedClosingCashCents = checked(source.OpeningCashCents + cashSalesCents);
+        long? varianceCents = declaredCash.HasValue
+            ? checked(declaredCash.Value.Cents - expectedClosingCashCents)
+            : null;
+
+        int snapshotVersion = 1;
+        DateTimeOffset createdAt = DateTimeOffset.UtcNow;
+
+        string canonical = string.Join('|',
+            source.SessionId.ToString("D"),
+            source.UserId.ToString("D"),
+            source.OpenedAtUtc.ToString("O"),
+            closedAt.ToString("O"),
+            source.OpeningCashCents,
+            grossSalesCents,
+            discountTotalCents,
+            netSalesCents,
+            cashSalesCents,
+            nonCashSalesCents,
+            transactionCount,
+            expectedClosingCashCents,
+            declaredCash?.Cents.ToString() ?? "NULL",
+            varianceCents?.ToString() ?? "NULL",
+            Convert.ToInt32(closeStatus),
+            closeNotes?.Trim() ?? string.Empty,
+            snapshotVersion);
+
+        string snapshotHash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+
+        return new SessionFinancialSnapshot(
+            closedAt,
+            source.OpeningCashCents,
+            grossSalesCents,
+            discountTotalCents,
+            netSalesCents,
+            cashSalesCents,
+            nonCashSalesCents,
+            transactionCount,
+            expectedClosingCashCents,
+            declaredCash?.Cents,
+            varianceCents,
+            closeStatus,
+            string.IsNullOrWhiteSpace(closeNotes) ? null : closeNotes.Trim(),
+            snapshotVersion,
+            snapshotHash,
+            createdAt);
+    }
+
+    private static int FinalizeSession(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SessionSource source,
+        SessionFinancialSnapshot snapshot,
+        Money? countedCash,
         string? notes,
         CashierSessionStatus status)
     {
-        using var command = connection.CreateCommand();
-
+        using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             UPDATE cashier_sessions
             SET
                 closed_at = $closedAt,
-                counted_cash_cents = $countedCashCents,
-                variance_cents = $countedCashCents - expected_cash_cents,
-                status = $status,
-                notes = $notes
-            WHERE id = $id
-              AND user_id = $userId
-              AND status = $openStatus;
-            """;
-
-        command.Parameters.AddWithValue("$id", sessionId.ToString("D"));
-        command.Parameters.AddWithValue("$userId", userId.ToString("D"));
-        command.Parameters.AddWithValue("$closedAt", DateTimeOffset.UtcNow.ToString("O"));
-        command.Parameters.AddWithValue("$countedCashCents", countedCash.Cents);
-        command.Parameters.AddWithValue("$status", Convert.ToInt32(status));
-        command.Parameters.AddWithValue("$notes", DbNullableText(notes));
-        command.Parameters.AddWithValue("$openStatus", Convert.ToInt32(CashierSessionStatus.Open));
-
-        return command.ExecuteNonQuery();
-    }
-
-    private static int ForceCloseSession(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        Guid sessionId,
-        Guid userId,
-        Money? countedCash,
-        string reason)
-    {
-        using var command = connection.CreateCommand();
-
-        command.Transaction = transaction;
-        command.CommandText = """
-            UPDATE cashier_sessions
-            SET
-                closed_at = $closedAt,
+                expected_cash_cents = $expectedCashCents,
                 counted_cash_cents = $countedCashCents,
                 variance_cents = CASE
-                    WHEN $countedCashCents IS NULL THEN variance_cents
-                    ELSE $countedCashCents - expected_cash_cents
+                    WHEN $countedCashCents IS NULL THEN 0
+                    ELSE $countedCashCents - $expectedCashCents
                 END,
                 status = $status,
                 notes = $notes
@@ -308,15 +483,133 @@ public sealed class SqliteCashierSessionWriteRepository :
               AND status = $openStatus;
             """;
 
-        command.Parameters.AddWithValue("$id", sessionId.ToString("D"));
-        command.Parameters.AddWithValue("$userId", userId.ToString("D"));
-        command.Parameters.AddWithValue("$closedAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", source.SessionId.ToString("D"));
+        command.Parameters.AddWithValue("$userId", source.UserId.ToString("D"));
+        command.Parameters.AddWithValue("$closedAt", snapshot.ClosedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("$expectedCashCents", snapshot.ExpectedClosingCashCents);
         command.Parameters.AddWithValue("$countedCashCents", DbNullableMoney(countedCash));
-        command.Parameters.AddWithValue("$status", Convert.ToInt32(CashierSessionStatus.ForceClosed));
-        command.Parameters.AddWithValue("$notes", reason.Trim());
+        command.Parameters.AddWithValue("$status", Convert.ToInt32(status));
+        command.Parameters.AddWithValue("$notes", DbNullableText(notes));
         command.Parameters.AddWithValue("$openStatus", Convert.ToInt32(CashierSessionStatus.Open));
-
         return command.ExecuteNonQuery();
+    }
+
+    private static void InsertImmutableReport(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SessionSource source,
+        SessionFinancialSnapshot snapshot)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO cashier_session_reports (
+                session_id,
+                cashier_user_id,
+                opened_at_utc,
+                closed_at_utc,
+                opening_cash_cents,
+                gross_sales_cents,
+                discount_total_cents,
+                net_sales_cents,
+                cash_sales_cents,
+                noncash_sales_cents,
+                transaction_count,
+                expected_closing_cash_cents,
+                declared_closing_cash_cents,
+                variance_cents,
+                close_status,
+                close_notes,
+                snapshot_version,
+                snapshot_hash,
+                created_at_utc
+            ) VALUES (
+                $sessionId,
+                $cashierUserId,
+                $openedAtUtc,
+                $closedAtUtc,
+                $openingCashCents,
+                $grossSalesCents,
+                $discountTotalCents,
+                $netSalesCents,
+                $cashSalesCents,
+                $noncashSalesCents,
+                $transactionCount,
+                $expectedClosingCashCents,
+                $declaredClosingCashCents,
+                $varianceCents,
+                $closeStatus,
+                $closeNotes,
+                $snapshotVersion,
+                $snapshotHash,
+                $createdAtUtc
+            );
+            """;
+
+        command.Parameters.AddWithValue("$sessionId", source.SessionId.ToString("D"));
+        command.Parameters.AddWithValue("$cashierUserId", source.UserId.ToString("D"));
+        command.Parameters.AddWithValue("$openedAtUtc", source.OpenedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("$closedAtUtc", snapshot.ClosedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("$openingCashCents", snapshot.OpeningCashCents);
+        command.Parameters.AddWithValue("$grossSalesCents", snapshot.GrossSalesCents);
+        command.Parameters.AddWithValue("$discountTotalCents", snapshot.DiscountTotalCents);
+        command.Parameters.AddWithValue("$netSalesCents", snapshot.NetSalesCents);
+        command.Parameters.AddWithValue("$cashSalesCents", snapshot.CashSalesCents);
+        command.Parameters.AddWithValue("$noncashSalesCents", snapshot.NonCashSalesCents);
+        command.Parameters.AddWithValue("$transactionCount", snapshot.TransactionCount);
+        command.Parameters.AddWithValue("$expectedClosingCashCents", snapshot.ExpectedClosingCashCents);
+        command.Parameters.AddWithValue("$declaredClosingCashCents", snapshot.DeclaredClosingCashCents ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$varianceCents", snapshot.VarianceCents ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$closeStatus", Convert.ToInt32(snapshot.CloseStatus));
+        command.Parameters.AddWithValue("$closeNotes", DbNullableText(snapshot.CloseNotes));
+        command.Parameters.AddWithValue("$snapshotVersion", snapshot.SnapshotVersion);
+        command.Parameters.AddWithValue("$snapshotHash", snapshot.SnapshotHash);
+        command.Parameters.AddWithValue("$createdAtUtc", snapshot.CreatedAtUtc.ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    private static void InsertCloseAudit(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SessionSource source,
+        SessionFinancialSnapshot snapshot,
+        Guid actingUserId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO audit_logs (
+                id, user_id, action, entity_type, entity_id,
+                old_value_json, new_value_json, reason, created_at
+            ) VALUES (
+                $id, $userId, $action, $entityType, $entityId,
+                NULL, $newValueJson, $reason, $createdAt
+            );
+            """;
+
+        string payload = JsonSerializer.Serialize(new
+        {
+            sessionId = source.SessionId,
+            closeStatus = snapshot.CloseStatus.ToString(),
+            grossSalesCents = snapshot.GrossSalesCents,
+            netSalesCents = snapshot.NetSalesCents,
+            expectedClosingCashCents = snapshot.ExpectedClosingCashCents,
+            declaredClosingCashCents = snapshot.DeclaredClosingCashCents,
+            varianceCents = snapshot.VarianceCents,
+            snapshotHash = snapshot.SnapshotHash
+        });
+
+        command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$userId", actingUserId.ToString("D"));
+        command.Parameters.AddWithValue("$action", snapshot.CloseStatus == CashierSessionStatus.ForceClosed
+            ? "CashierSession.ForceClose"
+            : "CashierSession.Close");
+        command.Parameters.AddWithValue("$entityType", "CashierSession");
+        command.Parameters.AddWithValue("$entityId", source.SessionId.ToString("D"));
+        command.Parameters.AddWithValue("$newValueJson", payload);
+        command.Parameters.AddWithValue("$reason", DbNullableText(snapshot.CloseNotes));
+        command.Parameters.AddWithValue("$createdAt", snapshot.CreatedAtUtc.ToString("O"));
+        command.ExecuteNonQuery();
     }
 
     private static Result ValidateOpenSession(CashierSession session)
@@ -466,4 +759,28 @@ public sealed class SqliteCashierSessionWriteRepository :
         return exception.SqliteExtendedErrorCode == 787 ||
             exception.Message.Contains("FOREIGN KEY constraint failed", StringComparison.OrdinalIgnoreCase);
     }
+
+    private sealed record SessionSource(
+        Guid SessionId,
+        Guid UserId,
+        DateTimeOffset OpenedAtUtc,
+        long OpeningCashCents);
+
+    private sealed record SessionFinancialSnapshot(
+        DateTimeOffset ClosedAtUtc,
+        long OpeningCashCents,
+        long GrossSalesCents,
+        long DiscountTotalCents,
+        long NetSalesCents,
+        long CashSalesCents,
+        long NonCashSalesCents,
+        int TransactionCount,
+        long ExpectedClosingCashCents,
+        long? DeclaredClosingCashCents,
+        long? VarianceCents,
+        CashierSessionStatus CloseStatus,
+        string? CloseNotes,
+        int SnapshotVersion,
+        string SnapshotHash,
+        DateTimeOffset CreatedAtUtc);
 }
