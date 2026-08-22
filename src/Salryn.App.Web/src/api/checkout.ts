@@ -8,14 +8,43 @@ export type HostShift = {
   message: string;
 };
 
+export type HostShiftReport = {
+  shiftId: string;
+  cashierUserId: string;
+  cashierDisplayName: string;
+  openedAtUtc: string;
+  closedAtUtc: string;
+  openingCashCents: number;
+  grossSalesCents: number;
+  discountTotalCents: number;
+  netSalesCents: number;
+  cashSalesCents: number;
+  nonCashSalesCents: number;
+  transactionCount: number;
+  expectedClosingCashCents: number;
+  declaredClosingCashCents: number | null;
+  varianceCents: number | null;
+  closeStatus: string;
+  closeNotes: string | null;
+  snapshotVersion: number;
+  snapshotHash: string;
+  createdAtUtc: string;
+};
+
 export type HostShiftEnvelope = {
   code: string;
   message: string;
-  shift: HostShift;
+  shift: HostShift | null;
+  report: HostShiftReport | null;
 };
 
 export type OpenShiftRequest = {
   openingCashCents: number;
+};
+
+export type CloseShiftRequest = {
+  closingCashCents: number;
+  notes?: string;
 };
 
 export type CheckoutLineRequest = {
@@ -77,9 +106,21 @@ export async function openHostShift(request: OpenShiftRequest): Promise<HostShif
   return readJson<HostShiftEnvelope>(response);
 }
 
-export async function closeHostShift(): Promise<HostShiftEnvelope> {
+export async function closeHostShift(request: CloseShiftRequest): Promise<HostShiftEnvelope> {
   const response = await fetch("/api/shift/close", {
     method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(request),
+  });
+
+  return readJson<HostShiftEnvelope>(response);
+}
+
+export async function fetchHostShiftReport(shiftId: string): Promise<HostShiftEnvelope> {
+  const response = await fetch(`/api/shift/${encodeURIComponent(shiftId)}/report`, {
     credentials: "include",
   });
 
