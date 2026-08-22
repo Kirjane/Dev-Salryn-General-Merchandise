@@ -44,7 +44,7 @@ public sealed class SqliteCashierSessionReadRepository :
 
             return Task.FromResult(Result<CashierSessionReadModel?>.Success(session));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException or OverflowException)
         {
             return Task.FromResult(Unexpected<CashierSessionReadModel?>(
                 "CashierSessions.FindOpenByUserFailed",
@@ -78,7 +78,7 @@ public sealed class SqliteCashierSessionReadRepository :
 
             return Task.FromResult(Result<CashierSessionReadModel?>.Success(session));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException or OverflowException)
         {
             return Task.FromResult(Unexpected<CashierSessionReadModel?>(
                 "CashierSessions.FindByIdFailed",
@@ -141,7 +141,7 @@ public sealed class SqliteCashierSessionReadRepository :
 
             return Task.FromResult(Result<CashierSessionReportReadModel?>.Success(report));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or FormatException or OverflowException)
         {
             return Task.FromResult(Unexpected<CashierSessionReportReadModel?>(
                 "CashierSessionReports.FindBySessionFailed",
@@ -179,13 +179,13 @@ public sealed class SqliteCashierSessionReadRepository :
             reader.GetMoneyValue("net_sales_cents"),
             reader.GetMoneyValue("cash_sales_cents"),
             reader.GetMoneyValue("noncash_sales_cents"),
-            reader.GetInt32(reader.GetOrdinal("transaction_count")),
+            checked((int)reader.GetInt64(reader.GetOrdinal("transaction_count"))),
             reader.GetMoneyValue("expected_closing_cash_cents"),
             reader.GetNullableMoneyValue("declared_closing_cash_cents"),
             reader.GetNullableMoneyValue("variance_cents"),
             reader.GetEnumValue<CashierSessionStatus>("close_status"),
             reader.GetNullableString("close_notes"),
-            reader.GetInt32(reader.GetOrdinal("snapshot_version")),
+            checked((int)reader.GetInt64(reader.GetOrdinal("snapshot_version"))),
             reader.GetStringValue("snapshot_hash"),
             reader.GetDateTimeOffsetValue("created_at_utc"));
     }
@@ -207,4 +207,3 @@ public sealed class SqliteCashierSessionReadRepository :
         INNER JOIN users u ON u.id = cs.user_id
         """;
 }
-
