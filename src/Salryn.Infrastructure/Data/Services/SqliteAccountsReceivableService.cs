@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Salryn.Core.Common;
 using Salryn.Core.Models;
 using Salryn.Core.Services;
+using Salryn.Infrastructure.Data.Repositories.Sales;
 
 namespace Salryn.Infrastructure.Data.Services;
 
@@ -217,9 +218,12 @@ public sealed class SqliteAccountsReceivableService : IAccountsReceivableService
             return Result<AccountsReceivableCollection>.Fail(Error.Validation(
                 "Receivables.InvalidCollection",
                 "Customer, collector, positive amount, and a valid request id are required."));
+
         await using SqliteConnection connection = _connections.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
+
+        string normalizedMethod = SqliteCashMovementPersistence.NormalizeCollectionMethod(request.Method);
         string requestHash = BuildCollectionRequestHash(request);
         (AccountsReceivableCollection Collection, string RequestHash)? existing =
             await FindCollectionByRequestAsync(
@@ -237,13 +241,41 @@ public sealed class SqliteAccountsReceivableService : IAccountsReceivableService
                     "This collection request id was already used for different collection details."));
             return Result<AccountsReceivableCollection>.Success(existing.Value.Collection);
         }
+
+        if (SqliteCashMovementPersistence.IsCashMethod(normalizedMethod))
+        {
+            Result<Guid> openSession = SqliteCashMovementPersistence.RequireOpenCashierSessionForUser(
+                connection,
+                transaction,
+                request.CollectedByUserId,
+                "Receivables.OpenCashierSessionRequired",
+                "An open cashier session is required before recording a cash receivable collection.");
+
+            if (openSession.IsFailure)
+            {
+                return Result<AccountsReceivableCollection>.Fail(openSession.ErrorDetail);
+            }
+        }
+
         long balance = await GetBalanceAsync(connection, transaction, request.CustomerId, cancellationToken);
         if (request.AmountCents > balance)
             return Result<AccountsReceivableCollection>.Fail(Error.Validation("Receivables.CollectionExceedsBalance", "Collection cannot exceed the outstanding balance."));
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        AccountsReceivableCollection collection = new(Guid.NewGuid(), request.CustomerId, request.AmountCents,
-            string.IsNullOrWhiteSpace(request.Method) ? "Cash" : request.Method.Trim(), Clean(request.Note),
-            request.CollectedByUserId, now, null, null, null);
+        AccountsReceivableCollection collection = new(
+            Guid.NewGuid(),
+            request.CustomerId,
+            request.AmountCents,
+            normalizedMethod,
+            Clean(request.Note),
+            request.CollectedByUserId,
+            now,
+            null,
+            null,
+            null);
+
+        // Migration 26 owns the physical Cash collection trigger. The collection row,
+        // ReceivableCashCollection movement, and AR credit therefore share this transaction.
         await InsertCollectionAsync(
             connection, transaction, collection, request.ClientRequestId, requestHash, cancellationToken);
         await InsertEntryAsync(connection, transaction, new AccountsReceivableEntry(
@@ -432,8 +464,12 @@ public sealed class SqliteAccountsReceivableService : IAccountsReceivableService
 
     private static string BuildCollectionRequestHash(RecordReceivableCollectionRequest request)
     {
+        // Preserve the pre-M1A idempotency hash semantics for non-empty method text.
+        // Null is treated as empty here only to avoid an incidental NullReferenceException;
+        // persistence still normalizes blank method to the existing default "Cash".
+        string method = (request.Method ?? string.Empty).Trim().ToUpperInvariant();
         string canonical =
-            $"{request.CustomerId:N}|{request.AmountCents}|{request.Method.Trim().ToUpperInvariant()}|{request.Note?.Trim() ?? string.Empty}";
+            $"{request.CustomerId:N}|{request.AmountCents}|{method}|{request.Note?.Trim() ?? string.Empty}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
