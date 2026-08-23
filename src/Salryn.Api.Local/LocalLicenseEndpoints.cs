@@ -92,9 +92,8 @@ public static class LocalLicenseEndpoints
                 .ConfigureAwait(false);
 
             // First install/recovery remains reachable before an operator account exists.
-            // Replacement/update authorization is delegated so this route's pre-login surface
-            // is structurally distinct from the authenticated replacement policy.
-            if (RequireInstallAuthorization(before.Status, httpContext, sessions) is IResult denied)
+            // Replacement/update authorization is structurally isolated from this pre-login route.
+            if (LocalLicenseInstallAuthorization.Require(before.Status, httpContext, sessions) is IResult denied)
             {
                 return denied;
             }
@@ -158,22 +157,6 @@ public static class LocalLicenseEndpoints
 
             return Results.Json(result, statusCode: statusCode);
         });
-    }
-
-    private static IResult? RequireInstallAuthorization(
-        LicenseStatus status,
-        HttpContext httpContext,
-        LocalApiSessionService sessions)
-    {
-        if (!RequiresPrivilegedInstallAuthorization(status))
-        {
-            return null;
-        }
-
-        return LocalApiPermissionGuards.RequirePermission(
-            httpContext,
-            sessions,
-            LocalApiPermissions.SettingsManage);
     }
 
     public static bool RequiresPrivilegedInstallAuthorization(LicenseStatus status) =>
