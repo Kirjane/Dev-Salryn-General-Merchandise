@@ -1,153 +1,179 @@
 # Salryn Cafe Transaction Invariants
 
-Status: **Cafe M1A cash movement foundation lock**
+Status: **Cafe M1A hardening lock**
 
-This document extends the existing Salryn algorithm lock for Cafe-specific physical cash behavior. It does not replace the generic Salryn transaction rules.
+This extends the existing Salryn algorithm lock for Cafe-specific physical cash behavior.
 
 ## 1. Cash truth
-
-Physical drawer history is represented by `cash_movements`.
-
-For a cashier session:
 
 ```text
 Expected Closing Cash
 = Opening Cash
-+ SUM(posted cash_movements.delta_cents)
++ SUM(cash_movements.delta_cents)
 ```
 
-M1A establishes the ledger. The cashier-session close/report projection is intentionally migrated to this formula in **Cafe M1B**, not in M1A.
+M1A establishes the ledger. The cashier-session report still uses its existing M1 projection until M1B is explicitly approved.
 
-## 2. Current checkout payment semantics
+## 2. Sale retained cash
 
-The current Salryn checkout model persists `Payment` rows as payment/tender allocations. For `PaymentMethod.Cash`, the persisted amount is cash tendered. `Sale.Change` is cash returned to the customer.
-
-Therefore the physical drawer effect of a completed sale is:
+Persisted Cash payment rows are tender. `Sale.Change` is cash returned immediately.
 
 ```text
-retained_cash_cents
-= SUM(Cash payment amounts)
+retained cash
+= SUM(Cash payments)
 - Sale.Change
 ```
 
-Examples:
+Approved examples:
 
 ```text
-Sale total: 40500
-Cash tender: 100500
-Change:      60000
-Drawer:     +40500
+₱405 sale / ₱1,005 tender / ₱600 change = +₱405
+₱60 cash + ₱40 AR                         = +₱60
+AR-only                                   = no cash movement
 ```
+
+A completed session sale may post exactly one positive `SaleCashReceipt`.
+
+The source sale must be `Completed`, and source sale cashier/session must match movement actor/session.
+
+## 3. Session authority
+
+The Core checkout open-session lookup remains useful preflight only.
+
+The database is authoritative at write time:
 
 ```text
-Sale total: 10000
-Cash:         6000
-AR:           4000
-Change:          0
-Drawer:      +6000
+session-bound sale
+    requires matching cashier_session_id
+    requires cashier_session.user_id = cashier_user_id
+    requires cashier_session.status = Open
 ```
 
-```text
-Sale total: 8000
-AR:         8000
-Drawer:        +0
-```
+Every NEW live cash movement also requires its cashier session to be `Open`.
 
-Change greater than the persisted cash tender is invalid. The sale write boundary rejects that shape before posting a cash movement.
+This prevents session-close/checkout TOCTOU and prevents AR-only sales from bypassing the boundary merely because no cash receipt is generated.
 
-## 3. Atomicity
+## 4. Atomic sale cash posting
 
-For a completed session sale, one SQLite transaction owns:
+The final payment row is the persisted point where the complete tender set is known.
+
+Inside the existing sale SQLite transaction:
 
 ```text
 sale
 sale items
 payments
-cash movement, when retained cash is non-zero
+    final payment -> SaleCashReceipt trigger when retained cash > 0
 stock movements
-AR debit, when applicable
+AR debit when applicable
+commit
 ```
 
-A failure in any later step rolls back earlier writes, including the cash movement.
+A downstream failure rolls back sale, payment, cash, stock, and AR work together.
 
-No printer, PDF, SignalR, filesystem, or UI work belongs inside this transaction.
+Duplicate sale/request behavior cannot create a second `SaleCashReceipt`; the partial unique index on source sale ID is the database backstop.
 
-## 4. Exactly-once sale cash effect
+## 5. AR collection Method semantics
 
-A completed sale may have at most one `SaleCashReceipt` movement.
+The current Receivables contract does not define an enum or whitelist for collection `Method`.
 
-The database enforces this with a unique partial index on the sale reference and movement type. Existing sale/receipt uniqueness and host/remote checkout request idempotency remain the first line of retry protection.
-
-A retry must never produce a second cash effect.
-
-## 5. Append-only financial history
-
-Posted cash movements cannot be updated or deleted.
-
-Corrections are compensating entries:
+Observed behavior:
 
 ```text
-original movement
-+
-reversal movement
+blank Method     -> persisted as "Cash"
+nonblank Method  -> trimmed arbitrary text
+current UI       -> always submits "Cash"
 ```
 
-A reversal must:
-
-- reference one original movement;
-- be in the same cashier session;
-- have exactly the opposite `delta_cents`;
-- not reverse another reversal;
-- be the only reversal for that original movement.
-
-Database triggers and a unique reversal index enforce these rules.
-
-## 6. Sale void behavior
-
-The existing Salryn sale void is a full transaction reversal path for stock and, when applicable, unpaid AR. Cafe M1A extends the same transaction with a compensating cash movement when the original completed sale posted retained cash.
-
-The original `SaleCashReceipt` remains unchanged. The void creates a `Reversal` movement with `reversal_of_movement_id` pointing to the original movement.
-
-A non-cash/AR-only sale has no sale cash movement and therefore no cash reversal.
-
-## 7. Historical migration policy
-
-Migration 26 backfills **completed session sales** using persisted payment/change facts:
+M1A therefore makes only normalized case-insensitive `Cash` a physical drawer method. No semantics are invented for other strings.
 
 ```text
-SUM(Cash payments) - Sale.Change
+Cash AR collection
+    requires collector Open cashier session
+    appends ReceivableCashCollection +amount
+    same transaction as collection + AR Collection credit
+
+non-Cash AR collection
+    no drawer movement
+    no M1A cashier-session requirement
 ```
 
-Zero retained-cash sales are omitted because they have no physical drawer effect.
+Collection request idempotency remains authoritative. An idempotent retry returns the existing collection and does not post a second drawer movement.
 
-The migration aborts rather than guessing if any completed session sale implies negative retained cash.
+## 6. Collection void is not a cash refund
 
-Already-voided historical sales are not reconstructed as synthetic original-plus-reversal pairs in M1A. Their prior cash-refund timing/behavior was not explicitly represented by the old schema. Whether to reconstruct those pairs is a maintainer/accounting decision before release migration policy is frozen.
+`VoidCollectionAsync` is an accounting correction:
 
-## 8. References and audit expectations
+```text
+mark collection voided
+append CollectionReversal debit
+restore receivable balance
+```
 
-Every movement carries:
+M1A does not infer a physical drawer outflow from that accounting action.
 
-- cashier session;
-- actor user;
-- movement type;
-- signed physical drawer delta;
-- source reference type and ID;
-- creation timestamp;
-- optional reversal linkage and reason.
+If cash is physically paid back, a future explicit refund workflow must post `CashMovementType.CashRefund` to the active refunding drawer.
 
-The cash ledger is financial evidence, not a replacement for the existing audit trail. Existing sale/void audit behavior must remain intact. Future cash-in, cash-out, AR cash collection, refund, and cashier-disbursement modules must write their own meaningful audit event while posting their cash movement through the owning transaction boundary.
+## 7. Sale Void is not a cash refund
 
-## 9. Non-negotiable M1A rules
+Generic Sale Void remains responsible for:
+
+```text
+sale void state
+stock reversal
+applicable unpaid AR reversal
+payment history preservation
+receipt snapshot preservation
+```
+
+It does not create a cash-ledger `Reversal` or `CashRefund`.
+
+A future combined `Void + Cash Refund` UX may orchestrate both operations atomically, but the refund cash movement must belong to the current drawer that physically pays the refund, never the original closed session.
+
+## 8. Append-only corrections
+
+Cash movements cannot be updated or deleted.
+
+`CashMovementType.Reversal` is reserved for correcting a cash-ledger movement itself. It requires:
+
+```text
+one original movement
+same cashier session
+exact opposite delta
+original is not itself a Reversal
+at most one Reversal for that original
+```
+
+Ordinary customer refund semantics use `CashRefund`, not `Reversal`.
+
+## 9. Historical migration policy
+
+Migration 26 backfills historical `Completed` session sales before live-open-session enforcement is created.
+
+```text
+historical retained cash
+= SUM(Cash payments) - Sale.Change
+```
+
+Negative retained-cash history aborts migration instead of being normalized.
+
+Maintainer-approved rule: do not synthesize cash receipt/refund pairs for historical already-voided sales.
+
+Historical AR Cash collections are not assigned to a drawer during migration because the pre-M1A collection schema contains no cashier-session ID. Do not infer one from timestamps.
+
+## 10. Non-negotiable M1A rules
 
 ```text
 AR is not cash.
 Non-cash settlement is not drawer cash.
 Change reduces retained cash.
-One sale produces at most one original cash-receipt movement.
+Every new live cash movement belongs to an Open cashier session.
+Every session-bound sale is revalidated at persistence time.
+One sale has at most one original SaleCashReceipt.
 Cash history is append-only.
-Corrections are compensating movements.
-Cash movement posting is transactionally coupled to the financial source write.
-UI-calculated cash truth is not authoritative.
-M1A does not yet change cashier-session expected-cash projection; that belongs to M1B.
+Sale Void is not Physical Cash Refund.
+Collection void is not automatically Physical Cash Refund.
+Cash Refund belongs to the active refunding drawer.
+Reversal corrects ledger evidence; it is not ordinary refund semantics.
+M1A does not yet switch cashier-session reconciliation to ledger truth.
 ```
