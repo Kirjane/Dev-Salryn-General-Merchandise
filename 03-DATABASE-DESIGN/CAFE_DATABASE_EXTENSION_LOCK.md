@@ -1,25 +1,23 @@
 # Salryn Cafe Database Extension Lock
 
-Status: **Cafe M1A foundation**
+Status: **Cafe M1A hardening foundation**
 
 This file documents Cafe-specific database extensions without rewriting the existing Salryn database lock.
 
-## Migration ownership
-
-Cafe M1 currently owns:
+## Migration ownership and policy
 
 ```text
 25  CashierSessionReportSchemaMigration
 26  CashMovementLedgerSchemaMigration
 ```
 
-Do not renumber, replace, or edit released/applied migration history silently. New Cafe schema work should continue additively unless migration policy is explicitly changed by the maintainer.
+Repository evidence established during the hardening review shows `main` is still configured only through migration 21 and migration 26 exists only on the unmerged M1A branch. There is no repository/release evidence that migration 26 has been applied to a real/client/release database, so the maintainer-approved development-only rule permits migration 26 to be amended in this pass.
+
+This repository evidence cannot prove that no external database was manually initialized from an unmerged branch. If such a database exists, it must be disclosed before release migration history is frozen.
 
 ## `cash_movements`
 
-Purpose: authoritative append-only history of physical drawer changes associated with a cashier session.
-
-Columns:
+Purpose: authoritative append-only evidence of physical drawer changes associated with a cashier session.
 
 ```text
 id                         TEXT PRIMARY KEY
@@ -34,17 +32,9 @@ reason                     TEXT NULL
 created_at_utc             TEXT NOT NULL
 ```
 
-Foreign keys:
+Positive `delta_cents` means physical cash enters the drawer. Negative means physical cash leaves the drawer. Money remains integer cents.
 
-```text
-cashier_session_id      -> cashier_sessions(id) ON DELETE RESTRICT
-actor_user_id           -> users(id)             ON DELETE RESTRICT
-reversal_of_movement_id -> cash_movements(id)    ON DELETE RESTRICT
-```
-
-Money remains integer cents. Positive `delta_cents` means physical cash enters the drawer. Negative means physical cash leaves the drawer.
-
-## Movement types introduced by M1A
+## Movement types
 
 ```text
 1  SaleCashReceipt
@@ -57,98 +47,126 @@ Money remains integer cents. Positive `delta_cents` means physical cash enters t
 8  Reversal
 ```
 
-M1A actively posts `SaleCashReceipt` and sale-void `Reversal`. Other types reserve stable domain meaning for their owning later milestones; M1A does not expose generic write APIs for them.
+M1A actively posts `SaleCashReceipt` and `ReceivableCashCollection`.
 
-## Indexes
+`CashRefund` is reserved for a future real customer cash refund paid by the active refunding drawer.
+
+`Reversal` is reserved for correcting a cash-ledger movement. It is not ordinary Sale Void or ordinary customer-refund semantics.
+
+## Live open-session rule
+
+Historical sale backfill runs before live enforcement is installed.
+
+After backfill, every NEW `cash_movements` row requires:
 
 ```text
-idx_cash_movements_session_created
-    (cashier_session_id, created_at_utc, id)
-
-idx_cash_movements_reference
-    (reference_type, reference_id)
-
-idx_cash_movements_sale_cash_receipt UNIQUE PARTIAL
-    (reference_id)
-    WHERE movement_type = SaleCashReceipt
-
-idx_cash_movements_single_reversal UNIQUE PARTIAL
-    (reversal_of_movement_id)
-    WHERE reversal_of_movement_id IS NOT NULL
+cashier_session.status = Open
 ```
 
-The sale partial unique index is the database backstop for exactly-once drawer effect. It is keyed by the source sale ID rather than caller-provided reference text. Request-level idempotency remains required and is not replaced by this index.
+The database trigger `trg_cash_movements_live_open_session` is authoritative. Historical migration-26 reconstruction is therefore allowed to populate already-closed sessions without weakening live runtime protection.
 
-## Integrity triggers
+## Session-bound sale rule
+
+`trg_sales_session_must_be_open_on_insert` protects every new sale whose `cashier_session_id` is non-null:
 
 ```text
-trg_cash_movements_no_update
-trg_cash_movements_no_delete
-trg_cash_movements_sale_receipt_shape
-trg_cash_movements_reversal_shape
-trg_cash_movements_nonreversal_has_no_source
+cashier_session_id exists
+cashier_session.user_id = sale.cashier_user_id
+cashier_session.status = Open
 ```
 
-`trg_cash_movements_sale_receipt_shape` requires a `SaleCashReceipt` to use `reference_type = SALE` and to match an existing source sale's cashier session and cashier actor.
+This is the persistence-level backstop for the Core checkout preflight and prevents an AR-only sale from bypassing the drawer/session boundary.
 
-The reversal-shape trigger requires an existing non-reversal original movement in the same cashier session and an exact opposite delta.
+Generic intentionally non-session Salryn sales remain outside this trigger.
 
-## Source reference policy
+## Sale cash receipt shape
 
-M1A sale cash receipts use:
+`SaleCashReceipt` requires:
 
 ```text
+delta_cents > 0
 reference_type = SALE
-reference_id   = sale.id
+source sale.status = Completed
+source sale.cashier_session_id = movement.cashier_session_id
+source sale.cashier_user_id = movement.actor_user_id
 ```
 
-Sale-void compensation uses:
+Exactly one original `SaleCashReceipt` is allowed per sale reference.
+
+New sale cash is posted by `trg_payments_complete_sale_posts_cash_movement` when the final positive payment row makes persisted payment total equal `Sale.AmountPaid`. At that point retained cash is computed from persisted evidence:
 
 ```text
-movement_type  = Reversal
-reference_type = SALE_VOID
-reference_id   = sale.id
-reversal_of_movement_id = original SaleCashReceipt.id
+SUM(Cash payment amount) - Sale.Change
 ```
 
-Future modules must use stable source reference types and real domain IDs. Do not use display names or arbitrary text as financial linkage.
+The payment insert is still inside the existing sale transaction, before stock/AR completion. Any downstream failure rolls sale, payments, cash movement, stock work, and AR work back together.
 
-## Backfill policy
+## AR collection cash behavior
 
-Migration 26 backfills retained cash only for historical rows where:
+The existing collection `Method` contract is string-valued, not an enum/closed whitelist.
+
+Observed persistence behavior remains:
 
 ```text
-sale.status = Completed
-cashier_session_id IS NOT NULL
-retained cash = SUM(Cash payment amount) - sale.change_cents > 0
+blank/whitespace Method -> "Cash"
+nonblank Method          -> trimmed text preserved
 ```
 
-Before inserting any backfill movement, the migration scans completed session sales for negative retained cash. If found, migration fails instead of silently normalizing the data.
+The current UI submits `Method = "Cash"` and exposes no method selector.
 
-Already-voided historical sales are deliberately not synthesized into paired movements in M1A because the old schema did not explicitly preserve the physical refund event. Maintainer/accounting review is required before any historical reconstruction policy is added.
-
-## Transaction ownership
-
-`SqliteCashMovementPersistence` is an internal low-level helper. It does not open or commit its own transaction.
-
-The owning repository supplies the active SQLite connection and transaction so financial writes remain atomic.
-
-For completed sale persistence the order is currently:
+Only normalized case-insensitive `Cash` is treated as physical drawer cash by M1A:
 
 ```text
-sale
-sale items
-payments
-sale cash movement, if retained cash > 0
-stock movements
-AR debit, if applicable
-commit
+Cash collection
+    -> collector must have an Open cashier session
+    -> ReceivableCashCollection +amount
+    -> reference_type = AR_COLLECTION
+    -> reference_id = collection.id
+    -> same SQLite transaction as collection + AR credit entry
+
+Other Method text
+    -> no cash movement
+    -> no cashier-session requirement introduced by M1A
 ```
 
-If a later step fails, the caller rolls back the entire transaction.
+The database owns both the open-session guard and automatic movement insert for Cash collections. The service also preflights the collector's open session to return a normal conflict Result rather than relying on a trigger exception.
+
+Collection void remains an AR accounting correction: it marks the collection voided and appends `CollectionReversal` to restore the receivable balance. M1A does not infer that physical cash was returned. If cash is actually refunded later, that must be an explicit `CashRefund` in the active refunding drawer.
+
+## Sale Void is not a cash refund
+
+Generic Sale Void does not create `CashRefund` or `Reversal` cash movements.
+
+It continues to own:
+
+```text
+sale status/void metadata
+stock reversal
+applicable unpaid AR reversal
+payment history preservation
+receipt snapshot preservation
+```
+
+A later physical refund is a distinct operation and must belong to the cashier session that actually pays cash out.
+
+## Historical backfill
+
+Migration 26 reconstructs retained cash only for historical **Completed session sales**:
+
+```text
+SUM(Cash payment amount) - Sale.Change > 0
+```
+
+The migration aborts if a completed session sale implies negative retained cash.
+
+Maintainer decision is locked: historical already-voided sales are not synthesized into cash receipt/refund pairs because old data does not prove physical refund behavior.
+
+Historical pre-M1A AR Cash collections are not backfilled because the old collection schema does not store the cashier-session ID needed to assign physical cash to a specific drawer without inference. This remains an explicit M1B-entry consideration for databases containing such history.
 
 ## Immutability and backup consequence
 
-`cash_movements` is now Salryn financial state. Cafe release backup/restore work must include it. A restore containing sales without their applicable cash ledger state is not internally complete once M1B starts deriving session reconciliation from this table.
+`cash_movements` rejects UPDATE and DELETE. Corrections use separately posted compensating entries under their owning future workflow.
 
-M1A does not modify the immutable `cashier_session_reports` schema. Session report projection changes belong to M1B/M1C and require snapshot-version review.
+`cash_movements` is now financial state and must be included in release backup/restore integrity work before ledger-derived reconciliation is considered complete.
+
+M1A still does not alter the immutable `cashier_session_reports` projection. M1B remains blocked pending maintainer acceptance of this hardening pass.
