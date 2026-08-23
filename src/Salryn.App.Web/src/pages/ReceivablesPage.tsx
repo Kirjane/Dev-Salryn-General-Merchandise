@@ -102,24 +102,6 @@ export function ReceivablesPage() {
     }
   }
 
-  function printCollectionAcknowledgment() {
-    if (!collectionAcknowledgment) return;
-    const printWindow = window.open("", "_blank", "width=520,height=720");
-    if (!printWindow) {
-      setMessage("Print window was blocked. Allow pop-ups and try again.");
-      return;
-    }
-    printWindow.opener = null;
-    printWindow.document.title = "Collection Receipt";
-    const receipt = printWindow.document.createElement("pre");
-    receipt.style.whiteSpace = "pre-wrap";
-    receipt.style.fontFamily = "monospace";
-    receipt.style.fontSize = "12px";
-    receipt.textContent = collectionAcknowledgment;
-    printWindow.document.body.appendChild(receipt);
-    printWindow.print();
-  }
-
   return <div className="space-y-4">
     <CommandBar title="Utang Ledger" subtitle="Accounts Receivable balances, collections, and immutable customer history." />
     {message ? <Alert tone="info">{message}</Alert> : null}
@@ -148,7 +130,7 @@ export function ReceivablesPage() {
         {!selectedId ? <p className="text-sm text-slate-500">Select a customer to inspect recurring Utang and collections.</p> : <>
           <div className="grid gap-2 sm:grid-cols-3"><TextInput value={collectionAmount} onChange={(event) => setCollectionAmount(event.target.value)} inputMode="decimal" placeholder="Collection amount" disabled={isCollecting} /><TextInput value={collectionNote} onChange={(event) => setCollectionNote(event.target.value)} placeholder="Optional collection note" disabled={isCollecting} /><Button onClick={() => void collect()} disabled={isCollecting}>{isCollecting ? "Recording..." : "Collect payment"}</Button></div>
           {collectionAcknowledgment ? <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-950">Collection Receipt</p><Button size="sm" variant="secondary" onClick={printCollectionAcknowledgment}>Print acknowledgment</Button></div>
+            <p className="text-sm font-semibold text-emerald-950">Collection Receipt</p>
             <pre className="mt-3 whitespace-pre-wrap rounded-md border border-emerald-100 bg-white p-3 font-mono text-xs text-slate-800">{collectionAcknowledgment}</pre>
           </div> : null}
           {canAdjust && voidCollectionId ? <div className="space-y-3 rounded-md border border-rose-200 bg-rose-50 p-3">
