@@ -93,17 +93,6 @@ public sealed class SqliteSaleWriteRepository :
                 InsertPayment(connection, transaction, payment);
             }
 
-            Result cashMovementResult = SqliteCashMovementPersistence.InsertSaleCashReceipt(
-                connection,
-                transaction,
-                sale,
-                payments);
-
-            if (cashMovementResult.IsFailure)
-            {
-                return cashMovementResult;
-            }
-
             foreach (StockMovement movement in stockMovements)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -134,7 +123,7 @@ public sealed class SqliteSaleWriteRepository :
         {
             return Result.Fail(Error.Validation(
                 "Sales.InvalidReference",
-                "Sale contains an invalid cashier, session, product, payment, cash movement, stock, or user reference."));
+                "Sale contains an invalid cashier, session, product, payment, stock, or user reference."));
         }
         catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
@@ -207,19 +196,6 @@ public sealed class SqliteSaleWriteRepository :
                     "Sale was not found or is not voidable.")));
             }
 
-            Result cashReversalResult = SqliteCashMovementPersistence.InsertSaleCashReversalIfPresent(
-                connection,
-                transaction,
-                saleId,
-                voidedByUserId,
-                reason);
-
-            if (cashReversalResult.IsFailure)
-            {
-                transaction.Rollback();
-                return Task.FromResult(cashReversalResult);
-            }
-
             foreach (StockMovement movement in reversalMovements)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -242,13 +218,6 @@ public sealed class SqliteSaleWriteRepository :
         }
         catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
         {
-            if (ex.Message.Contains("cash_movements", StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult(Result.Fail(Error.Conflict(
-                    "Sales.DuplicateCashMovementReversal",
-                    "Sale cash movement has already been reversed.")));
-            }
-
             return Task.FromResult(Result.Fail(Error.Conflict(
                 "Sales.DuplicateStockMovement",
                 "One or more stock movement IDs already exist.")));
@@ -257,7 +226,7 @@ public sealed class SqliteSaleWriteRepository :
         {
             return Task.FromResult(Result.Fail(Error.Validation(
                 "Sales.InvalidReference",
-                "Sale void contains an invalid sale, user, cash movement, product, or stock movement reference.")));
+                "Sale void contains an invalid sale, user, product, or stock movement reference.")));
         }
         catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
@@ -907,17 +876,6 @@ public sealed class SqliteSaleWriteRepository :
                 "Payment total must equal sale amount paid."));
         }
 
-        long cashTenderCents = payments
-            .Where(payment => payment.Method == PaymentMethod.Cash)
-            .Sum(payment => payment.Amount.Cents);
-
-        if (sale.Change.Cents > cashTenderCents)
-        {
-            return Result.Fail(Error.Validation(
-                "Sales.CashChangeExceedsCashTender",
-                "Sale change cannot exceed the cash tender allocated to the sale."));
-        }
-
         return ValidateStockMovementsForSale(
             sale.Id,
             sale.CashierUserId,
@@ -1219,13 +1177,6 @@ public sealed class SqliteSaleWriteRepository :
     private static Result ToAddSaleUniqueConflict(SqliteException exception)
     {
         string message = exception.Message;
-
-        if (message.Contains("cash_movements", StringComparison.OrdinalIgnoreCase))
-        {
-            return Result.Fail(Error.Conflict(
-                "Sales.DuplicateCashMovement",
-                "Cash movement for this sale already exists."));
-        }
 
         if (message.Contains("stock_movements", StringComparison.OrdinalIgnoreCase))
         {
