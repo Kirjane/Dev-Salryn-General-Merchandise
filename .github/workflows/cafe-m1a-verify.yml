@@ -40,6 +40,9 @@ jobs:
       - name: Infrastructure smoke
         run: dotnet run --project tools/Salryn.Tools.InfrastructureSmoke
 
+      - name: Cafe M1A ledger smoke
+        run: dotnet run --project tools/Salryn.Tools.InfrastructureSmoke -- pos-checkout-session-enforcement
+
       - name: Core smoke
         run: dotnet run --project tools/Salryn.Tools.CoreSmoke
 
