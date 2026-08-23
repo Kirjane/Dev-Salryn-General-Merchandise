@@ -11,6 +11,41 @@ namespace Salryn.Infrastructure.Data.Repositories.Sales;
 /// </summary>
 internal static class SqliteCashMovementPersistence
 {
+    internal static Result<Guid> RequireOpenCashierSessionForUser(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid userId,
+        string errorCode,
+        string errorMessage)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result<Guid>.Fail(Error.Validation(
+                errorCode,
+                errorMessage));
+        }
+
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT id
+            FROM cashier_sessions
+            WHERE user_id = $userId
+              AND status = $openStatus
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$userId", userId.ToString("D"));
+        command.Parameters.AddWithValue("$openStatus", Convert.ToInt32(CashierSessionStatus.Open));
+
+        object? value = command.ExecuteScalar();
+        if (value is null or DBNull)
+        {
+            return Result<Guid>.Fail(Error.Conflict(errorCode, errorMessage));
+        }
+
+        return Result<Guid>.Success(Guid.Parse(Convert.ToString(value)!));
+    }
+
     internal static Result InsertSaleCashReceipt(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -19,9 +54,16 @@ internal static class SqliteCashMovementPersistence
     {
         if (!sale.CashierSessionId.HasValue)
         {
-            // Generic Salryn repository callers can still write non-session sales.
-            // Cafe checkout itself enforces an open session before reaching this boundary.
+            // Generic Salryn repository callers can intentionally persist non-session sales.
+            // Session-bound POS checkout is separately protected at the repository and DB edges.
             return Result.Success();
+        }
+
+        if (sale.Status != SaleStatus.Completed)
+        {
+            return Result.Fail(Error.Validation(
+                "CashMovements.CompletedSaleRequired",
+                "Sale cash receipt requires a completed sale."));
         }
 
         long cashTenderCents = 0;
@@ -65,53 +107,47 @@ internal static class SqliteCashMovementPersistence
         return Insert(connection, transaction, movement);
     }
 
-    internal static Result InsertSaleCashReversalIfPresent(
+    internal static Result InsertReceivableCashCollection(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        Guid saleId,
-        Guid actorUserId,
-        string reason)
+        AccountsReceivableCollection collection,
+        Guid cashierSessionId)
     {
-        using SqliteCommand read = connection.CreateCommand();
-        read.Transaction = transaction;
-        read.CommandText = """
-            SELECT id, cashier_session_id, delta_cents
-            FROM cash_movements
-            WHERE reference_type = 'SALE'
-              AND reference_id = $saleId
-              AND movement_type = $movementType
-            LIMIT 1;
-            """;
-        read.Parameters.AddWithValue("$saleId", saleId.ToString("D"));
-        read.Parameters.AddWithValue("$movementType", Convert.ToInt32(CashMovementType.SaleCashReceipt));
-
-        using SqliteDataReader reader = read.ExecuteReader();
-
-        if (!reader.Read())
+        if (!IsCashMethod(collection.Method))
         {
             return Result.Success();
         }
 
-        Guid originalMovementId = Guid.Parse(reader.GetString(0));
-        Guid cashierSessionId = Guid.Parse(reader.GetString(1));
-        long originalDeltaCents = reader.GetInt64(2);
-        reader.Close();
-
-        CashMovement reversal = new()
+        CashMovement movement = new()
         {
             Id = Guid.NewGuid(),
             CashierSessionId = cashierSessionId,
-            ActorUserId = actorUserId,
-            MovementType = CashMovementType.Reversal,
-            Delta = Money.FromCents(checked(-originalDeltaCents)),
-            ReferenceType = "SALE_VOID",
-            ReferenceId = saleId,
-            ReversalOfMovementId = originalMovementId,
-            Reason = reason.Trim(),
-            CreatedAt = DateTimeOffset.UtcNow
+            ActorUserId = collection.CollectedByUserId,
+            MovementType = CashMovementType.ReceivableCashCollection,
+            Delta = Money.FromCents(collection.AmountCents),
+            ReferenceType = "AR_COLLECTION",
+            ReferenceId = collection.Id,
+            ReversalOfMovementId = null,
+            Reason = "Accounts receivable cash collection",
+            CreatedAt = collection.CollectedAt
         };
 
-        return Insert(connection, transaction, reversal);
+        return Insert(connection, transaction, movement);
+    }
+
+    internal static bool IsCashMethod(string? method)
+    {
+        return string.Equals(
+            NormalizeCollectionMethod(method),
+            "Cash",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string NormalizeCollectionMethod(string? method)
+    {
+        return string.IsNullOrWhiteSpace(method)
+            ? "Cash"
+            : method.Trim();
     }
 
     internal static Result Insert(
@@ -124,6 +160,13 @@ internal static class SqliteCashMovementPersistence
         if (validation.IsFailure)
         {
             return validation;
+        }
+
+        if (!IsSessionOpen(connection, transaction, movement.CashierSessionId))
+        {
+            return Result.Fail(Error.Conflict(
+                "CashMovements.OpenCashierSessionRequired",
+                "A new live cash movement requires an open cashier session."));
         }
 
         using SqliteCommand command = connection.CreateCommand();
@@ -178,6 +221,25 @@ internal static class SqliteCashMovementPersistence
         return Result.Success();
     }
 
+    private static bool IsSessionOpen(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid sessionId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT 1
+            FROM cashier_sessions
+            WHERE id = $sessionId
+              AND status = $openStatus
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$sessionId", sessionId.ToString("D"));
+        command.Parameters.AddWithValue("$openStatus", Convert.ToInt32(CashierSessionStatus.Open));
+        return command.ExecuteScalar() is not null;
+    }
+
     private static Result Validate(CashMovement movement)
     {
         if (movement.Id == Guid.Empty)
@@ -213,6 +275,14 @@ internal static class SqliteCashMovementPersistence
             return Result.Fail(Error.Validation(
                 "CashMovements.ZeroDeltaNotAllowed",
                 "Cash movement delta cannot be zero."));
+        }
+
+        if (movement.MovementType is CashMovementType.SaleCashReceipt or CashMovementType.ReceivableCashCollection &&
+            movement.Delta.Cents <= 0)
+        {
+            return Result.Fail(Error.Validation(
+                "CashMovements.PositiveReceiptRequired",
+                "Cash receipt movements must have a positive delta."));
         }
 
         if (string.IsNullOrWhiteSpace(movement.ReferenceType))
