@@ -44,14 +44,12 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             ON cash_movements(reference_type, reference_id);
             """);
 
-        // Exactly one original retained-cash movement per sale.
         Execute(connection, transaction, $"""
             CREATE UNIQUE INDEX idx_cash_movements_sale_cash_receipt
             ON cash_movements(reference_id)
             WHERE movement_type = {Convert.ToInt32(CashMovementType.SaleCashReceipt)};
             """);
 
-        // Exactly one drawer movement per AR collection when that collection is physical cash.
         Execute(connection, transaction, $"""
             CREATE UNIQUE INDEX idx_cash_movements_receivable_cash_collection
             ON cash_movements(reference_id)
@@ -80,7 +78,6 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             END;
             """);
 
-        // SaleCashReceipt is tightly bound to a persisted Completed sale.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_cash_movements_sale_receipt_shape
             BEFORE INSERT ON cash_movements
@@ -110,8 +107,6 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             END;
             """);
 
-        // AR cash collection movement shape is source-bound as well. Method remains an
-        // intentionally open string contract; only normalized "Cash" is physical drawer cash.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_cash_movements_receivable_collection_shape
             BEFORE INSERT ON cash_movements
@@ -180,8 +175,7 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
 
         EnsureHistoricalCashCanBeBackfilled(connection, transaction);
 
-        // Historical reconstruction is deliberately performed before the live-session trigger.
-        // This permits completed sales from already-finalized sessions to gain their retained-cash evidence.
+        // Historical sale reconstruction happens before the live-open-session trigger.
         Execute(connection, transaction, $"""
             INSERT INTO cash_movements (
                 id,
@@ -219,7 +213,7 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             HAVING SUM(CASE WHEN p.method = {Convert.ToInt32(PaymentMethod.Cash)} THEN p.amount_cents ELSE 0 END) - s.change_cents > 0;
             """);
 
-        // From this point onward, all NEW live cash movement rows must belong to an open drawer.
+        // Every NEW live cash movement, regardless of source type, requires an open drawer.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_cash_movements_live_open_session
             BEFORE INSERT ON cash_movements
@@ -236,8 +230,63 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             END;
             """);
 
-        // Persistence-level checkout/session boundary. The Core preflight remains useful UX,
-        // but every new session-bound sale is independently checked at the database write edge.
+        // Existing collection persistence already owns an immediate SQLite transaction. These
+        // triggers make physical Cash collections participate in that exact transaction without
+        // changing the intentionally open string-valued Method contract.
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_receivable_cash_collection_requires_open_session
+            BEFORE INSERT ON accounts_receivable_collections
+            WHEN UPPER(TRIM(NEW.method)) = 'CASH'
+            BEGIN
+                SELECT CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM cashier_sessions collection_session
+                        WHERE collection_session.user_id = NEW.collected_by_user_id
+                          AND collection_session.status = {Convert.ToInt32(CashierSessionStatus.Open)}
+                    )
+                    THEN RAISE(ABORT, 'cash receivable collection requires collector open cashier session')
+                END;
+            END;
+            """);
+
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_receivable_cash_collection_posts_movement
+            AFTER INSERT ON accounts_receivable_collections
+            WHEN UPPER(TRIM(NEW.method)) = 'CASH'
+            BEGIN
+                INSERT INTO cash_movements (
+                    id,
+                    cashier_session_id,
+                    actor_user_id,
+                    movement_type,
+                    delta_cents,
+                    reference_type,
+                    reference_id,
+                    reversal_of_movement_id,
+                    reason,
+                    created_at_utc
+                )
+                SELECT
+                    lower(hex(randomblob(16))),
+                    collection_session.id,
+                    NEW.collected_by_user_id,
+                    {Convert.ToInt32(CashMovementType.ReceivableCashCollection)},
+                    NEW.amount_cents,
+                    'AR_COLLECTION',
+                    NEW.id,
+                    NULL,
+                    'Accounts receivable cash collection',
+                    NEW.collected_at
+                FROM cashier_sessions collection_session
+                WHERE collection_session.user_id = NEW.collected_by_user_id
+                  AND collection_session.status = {Convert.ToInt32(CashierSessionStatus.Open)}
+                LIMIT 1;
+            END;
+            """);
+
+        // The Core open-session preflight is retained, but every new session-bound sale is
+        // independently checked at the DB write edge to eliminate the close/checkout TOCTOU.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_sales_session_must_be_open_on_insert
             BEFORE INSERT ON sales
