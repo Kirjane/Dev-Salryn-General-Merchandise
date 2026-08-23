@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - KIRCH-CAFE-M1A-VERIFY
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
