@@ -243,6 +243,23 @@ internal static class CashMovementLedgerSmokeChecks
             Require(CountMovement(paths.DatabasePath, nonCash.Id, CashMovementType.ReceivableCashCollection) == 0,
                 "non-cash AR collection affected drawer");
 
+            // Raw DB edge must classify blank/whitespace as Cash even without service normalization.
+            ExpectSqliteFailure(() => InsertRawCollection(
+                    paths.DatabasePath, customerId, cashierId, "   ", 111),
+                "whitespace AR Method bypassed open-session cash protection");
+
+            CashierSessionReadModel session3 = RequireValue(
+                sessions.OpenAsync(new OpenCashierSessionRequest(
+                    cashierId, Money.Zero, "M1A DB-edge collection drawer")).GetAwaiter().GetResult(),
+                "open session 3");
+            VerifyArMethodNormalization(paths.DatabasePath, customerId, cashierId, session3.Id);
+            VerifyReceivableCashCollectionAmount(paths.DatabasePath, customerId, cashierId, session3.Id);
+            _ = RequireValue(
+                sessions.CloseAsync(new CloseCashierSessionRequest(
+                    session3.Id, cashierId, Money.Zero, "M1A close DB-edge drawer"))
+                    .GetAwaiter().GetResult(),
+                "close session 3");
+
             Console.WriteLine("Cafe M1A hardening smoke checks succeeded.");
             Console.WriteLine();
         }
@@ -271,12 +288,69 @@ internal static class CashMovementLedgerSmokeChecks
             db, sessionId, Guid.NewGuid(), CashMovementType.SaleCashReceipt, 100, "SALE", completed),
             "SaleCashReceipt accepted wrong actor");
 
+        // Otherwise-valid completed source with complete persisted payment set, but wrong retained-cash delta.
+        Guid wrongAmount = InsertRawSale(db, userId, sessionId, SaleStatus.Draft, "M1A-WRONG-AMOUNT");
+        InsertRawPayment(db, wrongAmount, PaymentMethod.Cash, 100);
+        UpdateRawSaleStatus(db, wrongAmount, SaleStatus.Completed);
+        ExpectSqliteFailure(() => InsertRawMovement(
+            db, sessionId, userId, CashMovementType.SaleCashReceipt, 99, "SALE", wrongAmount),
+            "SaleCashReceipt accepted wrong source amount");
+        InsertRawMovement(db, sessionId, userId, CashMovementType.SaleCashReceipt, 100, "SALE", wrongAmount);
+        _ = RequireMovement(db, wrongAmount, CashMovementType.SaleCashReceipt,
+            sessionId, 100, "correct direct SaleCashReceipt after wrong-amount rejection");
+
+        // Retained-cash math may match the rows that exist, but an incomplete payment set is not authoritative.
+        Guid incomplete = InsertRawSale(db, userId, sessionId, SaleStatus.Draft, "M1A-INCOMPLETE-PAYMENTS");
+        InsertRawPayment(db, incomplete, PaymentMethod.Cash, 60);
+        UpdateRawSaleStatus(db, incomplete, SaleStatus.Completed);
+        ExpectSqliteFailure(() => InsertRawMovement(
+            db, sessionId, userId, CashMovementType.SaleCashReceipt, 60, "SALE", incomplete),
+            "SaleCashReceipt accepted incomplete payment set");
+
         using SqliteConnection connection = Open(db);
         using SqliteCommand cleanup = connection.CreateCommand();
-        cleanup.CommandText = "DELETE FROM sales WHERE id IN ($a,$b);";
-        cleanup.Parameters.AddWithValue("$a", draft.ToString("D"));
-        cleanup.Parameters.AddWithValue("$b", completed.ToString("D"));
+        cleanup.CommandText = """
+            DELETE FROM payments WHERE sale_id IN ($draft,$completed,$incomplete);
+            DELETE FROM sales WHERE id IN ($draft,$completed,$incomplete);
+            """;
+        cleanup.Parameters.AddWithValue("$draft", draft.ToString("D"));
+        cleanup.Parameters.AddWithValue("$completed", completed.ToString("D"));
+        cleanup.Parameters.AddWithValue("$incomplete", incomplete.ToString("D"));
         cleanup.ExecuteNonQuery();
+    }
+
+    private static void VerifyArMethodNormalization(
+        string db, Guid customerId, Guid userId, Guid sessionId)
+    {
+        string[] cashMethods = { "", "   ", "Cash", "cash", " CASH " };
+        for (int index = 0; index < cashMethods.Length; index++)
+        {
+            long amount = 120 + index;
+            Guid collectionId = InsertRawCollection(
+                db, customerId, userId, cashMethods[index], amount);
+            _ = RequireMovement(
+                db, collectionId, CashMovementType.ReceivableCashCollection,
+                sessionId, amount, $"AR Method normalization '{cashMethods[index]}'");
+        }
+    }
+
+    private static void VerifyReceivableCashCollectionAmount(
+        string db, Guid customerId, Guid userId, Guid sessionId)
+    {
+        Guid collectionId = InsertRawCollection(db, customerId, userId, "BankTransfer", 777);
+        UpdateRawCollectionMethod(db, collectionId, "Cash");
+
+        ExpectSqliteFailure(() => InsertRawMovement(
+            db, sessionId, userId, CashMovementType.ReceivableCashCollection,
+            776, "AR_COLLECTION", collectionId),
+            "ReceivableCashCollection accepted wrong source amount");
+
+        InsertRawMovement(
+            db, sessionId, userId, CashMovementType.ReceivableCashCollection,
+            777, "AR_COLLECTION", collectionId);
+        _ = RequireMovement(
+            db, collectionId, CashMovementType.ReceivableCashCollection,
+            sessionId, 777, "correct direct ReceivableCashCollection after wrong-amount rejection");
     }
 
     private static Guid InsertRawSale(string db, Guid userId, Guid sessionId, SaleStatus status, string prefix)
@@ -299,6 +373,63 @@ internal static class CashMovementLedgerSmokeChecks
         command.Parameters.AddWithValue("$status", Convert.ToInt32(status));
         command.ExecuteNonQuery();
         return id;
+    }
+
+    private static void InsertRawPayment(string db, Guid saleId, PaymentMethod method, long amountCents)
+    {
+        using SqliteConnection connection = Open(db);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO payments (id,sale_id,method,amount_cents,paid_at)
+            VALUES ($id,$sale,$method,$amount,$at);
+            """;
+        command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$sale", saleId.ToString("D"));
+        command.Parameters.AddWithValue("$method", Convert.ToInt32(method));
+        command.Parameters.AddWithValue("$amount", amountCents);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    private static void UpdateRawSaleStatus(string db, Guid saleId, SaleStatus status)
+    {
+        using SqliteConnection connection = Open(db);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "UPDATE sales SET status=$status WHERE id=$id;";
+        command.Parameters.AddWithValue("$status", Convert.ToInt32(status));
+        command.Parameters.AddWithValue("$id", saleId.ToString("D"));
+        command.ExecuteNonQuery();
+    }
+
+    private static Guid InsertRawCollection(
+        string db, Guid customerId, Guid userId, string method, long amountCents)
+    {
+        Guid id = Guid.NewGuid();
+        using SqliteConnection connection = Open(db);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO accounts_receivable_collections
+                (id,customer_id,amount_cents,method,note,collected_by_user_id,collected_at)
+            VALUES ($id,$customer,$amount,$method,'DB-edge smoke',$user,$at);
+            """;
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$customer", customerId.ToString("D"));
+        command.Parameters.AddWithValue("$amount", amountCents);
+        command.Parameters.AddWithValue("$method", method);
+        command.Parameters.AddWithValue("$user", userId.ToString("D"));
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        command.ExecuteNonQuery();
+        return id;
+    }
+
+    private static void UpdateRawCollectionMethod(string db, Guid collectionId, string method)
+    {
+        using SqliteConnection connection = Open(db);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "UPDATE accounts_receivable_collections SET method=$method WHERE id=$id;";
+        command.Parameters.AddWithValue("$method", method);
+        command.Parameters.AddWithValue("$id", collectionId.ToString("D"));
+        command.ExecuteNonQuery();
     }
 
     private static void InsertRawMovement(
@@ -355,6 +486,7 @@ internal static class CashMovementLedgerSmokeChecks
             "trg_cash_movements_no_update",
             "trg_cash_movements_no_delete",
             "trg_cash_movements_sale_receipt_shape",
+            "trg_cash_movements_receivable_collection_shape",
             "trg_cash_movements_live_open_session",
             "trg_sales_session_must_be_open_on_insert",
             "trg_payments_complete_sale_posts_cash_movement",

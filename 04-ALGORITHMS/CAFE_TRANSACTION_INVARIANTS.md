@@ -34,7 +34,7 @@ AR-only                                   = no cash movement
 
 A completed session sale may post exactly one positive `SaleCashReceipt`.
 
-The source sale must be `Completed`, and source sale cashier/session must match movement actor/session.
+The source sale must be `Completed`, source cashier/session must match movement actor/session, the complete persisted payment set must equal `Sale.AmountPaid`, and the movement delta must exactly equal persisted retained cash.
 
 ## 3. Session authority
 
@@ -71,26 +71,38 @@ commit
 
 A downstream failure rolls back sale, payment, cash, stock, and AR work together.
 
+The SaleCashReceipt shape trigger independently enforces:
+
+```text
+SUM(all persisted Sale payment rows) = Sale.AmountPaid
+SaleCashReceipt.delta = SUM(Cash payment rows) - Sale.Change
+```
+
+Therefore a direct/manual movement cannot substitute a plausible but source-inconsistent amount.
+
 Duplicate sale/request behavior cannot create a second `SaleCashReceipt`; the partial unique index on source sale ID is the database backstop.
 
 ## 5. AR collection Method semantics
 
 The current Receivables contract does not define an enum or whitelist for collection `Method`.
 
-Observed behavior:
+M1A uses one DB-edge classification rule everywhere:
 
 ```text
-blank Method     -> persisted as "Cash"
-nonblank Method  -> trimmed arbitrary text
-current UI       -> always submits "Cash"
+NULL/blank/whitespace => Cash
+case-insensitive Cash  => Cash
+other nonblank value   => non-Cash
 ```
 
-M1A therefore makes only normalized case-insensitive `Cash` a physical drawer method. No semantics are invented for other strings.
+The legacy collection table still declares `method` `NOT NULL`; direct SQL `NULL` therefore cannot ultimately persist, but trigger classification remains aligned with application semantics. Persistable blank/whitespace legacy values are treated exactly as Cash.
+
+The current UI submits `Cash` and exposes no method selector.
 
 ```text
 Cash AR collection
     requires collector Open cashier session
     appends ReceivableCashCollection +amount
+    movement delta must equal source collection amount
     same transaction as collection + AR Collection credit
 
 non-Cash AR collection
@@ -161,7 +173,21 @@ Maintainer-approved rule: do not synthesize cash receipt/refund pairs for histor
 
 Historical AR Cash collections are not assigned to a drawer during migration because the pre-M1A collection schema contains no cashier-session ID. Do not infer one from timestamps.
 
-## 10. Non-negotiable M1A rules
+## 10. M1B cutover invariant
+
+Ledger-derived session reconciliation must not be enabled for a cashier session that predates cash-ledger activation.
+
+Production upgrade policy:
+
+```text
+all cashier sessions must be closed before ledger reconciliation cutover
+```
+
+M1B must establish a ledger-activation boundary. Only sessions opened after activation may be reconciled from `cash_movements`. A pre-activation session must never be partially reconstructed by mixing legacy payment-derived cash with post-activation ledger truth.
+
+M1A documents this requirement only. It does not implement M1B.
+
+## 11. Non-negotiable M1A rules
 
 ```text
 AR is not cash.
@@ -169,6 +195,10 @@ Non-cash settlement is not drawer cash.
 Change reduces retained cash.
 Every new live cash movement belongs to an Open cashier session.
 Every session-bound sale is revalidated at persistence time.
+SaleCashReceipt amount must equal persisted retained cash.
+SaleCashReceipt requires a complete persisted payment set.
+ReceivableCashCollection amount must equal its source collection amount.
+Blank/whitespace/case-insensitive Cash collection Method is Cash at the DB edge.
 One sale has at most one original SaleCashReceipt.
 Cash history is append-only.
 Sale Void is not Physical Cash Refund.

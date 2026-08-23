@@ -89,6 +89,8 @@ reference_type = SALE
 source sale.status = Completed
 source sale.cashier_session_id = movement.cashier_session_id
 source sale.cashier_user_id = movement.actor_user_id
+SUM(all persisted source-sale payment rows) = source sale.amount_paid_cents
+movement.delta_cents = SUM(source-sale Cash payment rows) - source sale.change_cents
 ```
 
 Exactly one original `SaleCashReceipt` is allowed per sale reference.
@@ -99,32 +101,48 @@ New sale cash is posted by `trg_payments_complete_sale_posts_cash_movement` when
 SUM(Cash payment amount) - Sale.Change
 ```
 
+The shape trigger independently rechecks both the complete payment set and the retained-cash amount, so a manual/direct cash movement cannot assert a different amount from its persisted sale source.
+
 The payment insert is still inside the existing sale transaction, before stock/AR completion. Any downstream failure rolls sale, payments, cash movement, stock work, and AR work back together.
 
 ## AR collection cash behavior
 
 The existing collection `Method` contract is string-valued, not an enum/closed whitelist.
 
-Observed persistence behavior remains:
+Application semantics are mirrored at the DB edge:
 
 ```text
-blank/whitespace Method -> "Cash"
-nonblank Method          -> trimmed text preserved
+NULL/blank/whitespace Method -> Cash classification
+case-insensitive Cash        -> Cash classification
+other nonblank Method        -> non-Cash classification
 ```
+
+The underlying legacy AR table still declares `method` as `TEXT NOT NULL`, so a direct SQL row containing `NULL` cannot ultimately persist; however every M1A trigger classifies `NULL` with the same Cash semantics before persistence constraints are evaluated. Blank and whitespace values remain persistable legacy shapes and are protected as Cash.
 
 The current UI submits `Method = "Cash"` and exposes no method selector.
 
-Only normalized case-insensitive `Cash` is treated as physical drawer cash by M1A:
+Cash collections require:
+
+```text
+collector has Open cashier session
+ReceivableCashCollection.delta_cents > 0
+reference_type = AR_COLLECTION
+source collection is classified as Cash
+source collection is not voided
+source collector = movement actor
+source collection.amount_cents = movement.delta_cents
+```
+
+Automatic Cash collection behavior remains:
 
 ```text
 Cash collection
     -> collector must have an Open cashier session
     -> ReceivableCashCollection +amount
-    -> reference_type = AR_COLLECTION
     -> reference_id = collection.id
     -> same SQLite transaction as collection + AR credit entry
 
-Other Method text
+Other nonblank Method text
     -> no cash movement
     -> no cashier-session requirement introduced by M1A
 ```
@@ -161,7 +179,21 @@ The migration aborts if a completed session sale implies negative retained cash.
 
 Maintainer decision is locked: historical already-voided sales are not synthesized into cash receipt/refund pairs because old data does not prove physical refund behavior.
 
-Historical pre-M1A AR Cash collections are not backfilled because the old collection schema does not store the cashier-session ID needed to assign physical cash to a specific drawer without inference. This remains an explicit M1B-entry consideration for databases containing such history.
+Historical pre-M1A AR Cash collections are not backfilled because the old collection schema does not store the cashier-session ID needed to assign physical cash to a specific drawer without inference.
+
+## M1B reconciliation cutover requirement
+
+Ledger-derived session reconciliation must not be enabled for a cashier session that predates cash-ledger activation.
+
+Production upgrade policy:
+
+```text
+all cashier sessions must be closed before ledger reconciliation cutover
+```
+
+The M1B implementation must establish a clear activation boundary and must only use ledger-derived reconciliation for sessions opened after that boundary. Pre-activation sessions remain historical M1 evidence and must not be silently reinterpreted as though their full lifecycle had been captured by `cash_movements`.
+
+This is a deployment/cutover prerequisite, not an M1A runtime feature. M1B remains blocked until separately approved.
 
 ## Immutability and backup consequence
 

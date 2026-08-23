@@ -74,6 +74,26 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
                       AND s.cashier_session_id = NEW.cashier_session_id
                       AND s.cashier_user_id = NEW.actor_user_id
                 ) THEN RAISE(ABORT, 'sale cash movement must match completed source sale cashier session and actor') END;
+                SELECT CASE WHEN (
+                    SELECT COALESCE(SUM(p.amount_cents), 0)
+                    FROM payments p
+                    WHERE p.sale_id = NEW.reference_id
+                ) <> (
+                    SELECT s.amount_paid_cents
+                    FROM sales s
+                    WHERE s.id = NEW.reference_id
+                ) THEN RAISE(ABORT, 'sale cash receipt requires complete persisted payment set') END;
+                SELECT CASE WHEN NEW.delta_cents <> (
+                    SELECT COALESCE(SUM(
+                        CASE WHEN p.method = {Convert.ToInt32(PaymentMethod.Cash)}
+                             THEN p.amount_cents ELSE 0 END), 0)
+                    FROM payments p
+                    WHERE p.sale_id = NEW.reference_id
+                ) - (
+                    SELECT s.change_cents
+                    FROM sales s
+                    WHERE s.id = NEW.reference_id
+                ) THEN RAISE(ABORT, 'sale cash receipt delta must equal persisted retained cash') END;
             END;
 
             CREATE TRIGGER trg_cash_movements_receivable_collection_shape
@@ -89,11 +109,19 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
                     FROM accounts_receivable_collections c
                     JOIN cashier_sessions cs ON cs.id = NEW.cashier_session_id
                     WHERE c.id = NEW.reference_id
-                      AND UPPER(TRIM(c.method)) = 'CASH'
+                      AND (
+                          COALESCE(TRIM(c.method), '') = ''
+                          OR UPPER(TRIM(COALESCE(c.method, ''))) = 'CASH'
+                      )
                       AND c.voided_at IS NULL
                       AND c.collected_by_user_id = NEW.actor_user_id
                       AND cs.user_id = NEW.actor_user_id
                 ) THEN RAISE(ABORT, 'receivable cash movement must match cash collection collector and session') END;
+                SELECT CASE WHEN NEW.delta_cents <> (
+                    SELECT c.amount_cents
+                    FROM accounts_receivable_collections c
+                    WHERE c.id = NEW.reference_id
+                ) THEN RAISE(ABORT, 'receivable cash movement delta must equal source collection amount') END;
             END;
 
             CREATE TRIGGER trg_cash_movements_reversal_shape
@@ -153,10 +181,13 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             """);
 
         // Cash AR collections are created inside the existing immediate AR transaction.
+        // DB classification intentionally matches application semantics:
+        // NULL/blank/whitespace and case-insensitive Cash are physical Cash.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_receivable_cash_collection_requires_open_session
             BEFORE INSERT ON accounts_receivable_collections
-            WHEN UPPER(TRIM(NEW.method)) = 'CASH'
+            WHEN COALESCE(TRIM(NEW.method), '') = ''
+              OR UPPER(TRIM(COALESCE(NEW.method, ''))) = 'CASH'
             BEGIN
                 SELECT CASE WHEN NOT EXISTS (
                     SELECT 1 FROM cashier_sessions cs
@@ -167,7 +198,8 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
 
             CREATE TRIGGER trg_receivable_cash_collection_posts_movement
             AFTER INSERT ON accounts_receivable_collections
-            WHEN UPPER(TRIM(NEW.method)) = 'CASH'
+            WHEN COALESCE(TRIM(NEW.method), '') = ''
+              OR UPPER(TRIM(COALESCE(NEW.method, ''))) = 'CASH'
             BEGIN
                 INSERT INTO cash_movements (
                     id, cashier_session_id, actor_user_id, movement_type, delta_cents,
