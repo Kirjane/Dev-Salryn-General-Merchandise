@@ -1,0 +1,51 @@
+name: Cafe M1A Verify
+
+on:
+  push:
+    branches:
+      - KIRCH-CAFE-M1A-VERIFY
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Salryn.App.Web/package-lock.json
+
+      - name: Environment
+        run: |
+          dotnet --version
+          node --version
+          npm --version
+
+      - name: Restore solution
+        run: dotnet restore Salryn.sln
+
+      - name: Build solution
+        run: dotnet build Salryn.sln
+
+      - name: Infrastructure smoke
+        run: dotnet run --project tools/Salryn.Tools.InfrastructureSmoke
+
+      - name: Core smoke
+        run: dotnet run --project tools/Salryn.Tools.CoreSmoke
+
+      - name: Web install
+        run: npm --prefix src/Salryn.App.Web ci
+
+      - name: Web build
+        run: npm --prefix src/Salryn.App.Web run build
