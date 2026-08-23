@@ -5,7 +5,8 @@ namespace Salryn.Infrastructure.Data.Migrations;
 
 /// <summary>
 /// Cafe M1A: authoritative append-only physical cash movement ledger.
-/// Existing completed session sales are backfilled from persisted cash tender minus persisted change.
+/// Existing completed session sales are backfilled before live open-session
+/// enforcement is enabled so historical closed-session evidence remains migratable.
 /// </summary>
 public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
 {
@@ -43,11 +44,18 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             ON cash_movements(reference_type, reference_id);
             """);
 
-        // One original retained-cash movement per sale regardless of caller-provided reference text.
+        // Exactly one original retained-cash movement per sale.
         Execute(connection, transaction, $"""
             CREATE UNIQUE INDEX idx_cash_movements_sale_cash_receipt
             ON cash_movements(reference_id)
             WHERE movement_type = {Convert.ToInt32(CashMovementType.SaleCashReceipt)};
+            """);
+
+        // Exactly one drawer movement per AR collection when that collection is physical cash.
+        Execute(connection, transaction, $"""
+            CREATE UNIQUE INDEX idx_cash_movements_receivable_cash_collection
+            ON cash_movements(reference_id)
+            WHERE movement_type = {Convert.ToInt32(CashMovementType.ReceivableCashCollection)};
             """);
 
         Execute(connection, transaction, """
@@ -72,8 +80,7 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
             END;
             """);
 
-        // A SaleCashReceipt is not a generic cash entry. It must point to the exact persisted
-        // sale/cashier/session that owns the physical drawer effect.
+        // SaleCashReceipt is tightly bound to a persisted Completed sale.
         Execute(connection, transaction, $"""
             CREATE TRIGGER trg_cash_movements_sale_receipt_shape
             BEFORE INSERT ON cash_movements
@@ -85,14 +92,54 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
                 END;
 
                 SELECT CASE
+                    WHEN NEW.delta_cents <= 0
+                    THEN RAISE(ABORT, 'sale cash receipt delta must be positive')
+                END;
+
+                SELECT CASE
                     WHEN NOT EXISTS (
                         SELECT 1
                         FROM sales source_sale
                         WHERE source_sale.id = NEW.reference_id
+                          AND source_sale.status = {Convert.ToInt32(SaleStatus.Completed)}
                           AND source_sale.cashier_session_id = NEW.cashier_session_id
                           AND source_sale.cashier_user_id = NEW.actor_user_id
                     )
-                    THEN RAISE(ABORT, 'sale cash movement must match source sale cashier session and actor')
+                    THEN RAISE(ABORT, 'sale cash movement must match completed source sale cashier session and actor')
+                END;
+            END;
+            """);
+
+        // AR cash collection movement shape is source-bound as well. Method remains an
+        // intentionally open string contract; only normalized "Cash" is physical drawer cash.
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_cash_movements_receivable_collection_shape
+            BEFORE INSERT ON cash_movements
+            WHEN NEW.movement_type = {Convert.ToInt32(CashMovementType.ReceivableCashCollection)}
+            BEGIN
+                SELECT CASE
+                    WHEN UPPER(TRIM(NEW.reference_type)) <> 'AR_COLLECTION'
+                    THEN RAISE(ABORT, 'receivable cash movement reference type must be AR_COLLECTION')
+                END;
+
+                SELECT CASE
+                    WHEN NEW.delta_cents <= 0
+                    THEN RAISE(ABORT, 'receivable cash collection delta must be positive')
+                END;
+
+                SELECT CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM accounts_receivable_collections source_collection
+                        JOIN cashier_sessions source_session
+                          ON source_session.id = NEW.cashier_session_id
+                        WHERE source_collection.id = NEW.reference_id
+                          AND UPPER(TRIM(source_collection.method)) = 'CASH'
+                          AND source_collection.voided_at IS NULL
+                          AND source_collection.collected_by_user_id = NEW.actor_user_id
+                          AND source_session.user_id = NEW.actor_user_id
+                    )
+                    THEN RAISE(ABORT, 'receivable cash movement must match active cash collection collector and session')
                 END;
             END;
             """);
@@ -133,6 +180,8 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
 
         EnsureHistoricalCashCanBeBackfilled(connection, transaction);
 
+        // Historical reconstruction is deliberately performed before the live-session trigger.
+        // This permits completed sales from already-finalized sessions to gain their retained-cash evidence.
         Execute(connection, transaction, $"""
             INSERT INTO cash_movements (
                 id,
@@ -168,6 +217,43 @@ public sealed class CashMovementLedgerSchemaMigration : IDatabaseMigration
                 s.change_cents,
                 s.created_at
             HAVING SUM(CASE WHEN p.method = {Convert.ToInt32(PaymentMethod.Cash)} THEN p.amount_cents ELSE 0 END) - s.change_cents > 0;
+            """);
+
+        // From this point onward, all NEW live cash movement rows must belong to an open drawer.
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_cash_movements_live_open_session
+            BEFORE INSERT ON cash_movements
+            BEGIN
+                SELECT CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM cashier_sessions live_session
+                        WHERE live_session.id = NEW.cashier_session_id
+                          AND live_session.status = {Convert.ToInt32(CashierSessionStatus.Open)}
+                    )
+                    THEN RAISE(ABORT, 'live cash movement requires an open cashier session')
+                END;
+            END;
+            """);
+
+        // Persistence-level checkout/session boundary. The Core preflight remains useful UX,
+        // but every new session-bound sale is independently checked at the database write edge.
+        Execute(connection, transaction, $"""
+            CREATE TRIGGER trg_sales_session_must_be_open_on_insert
+            BEFORE INSERT ON sales
+            WHEN NEW.cashier_session_id IS NOT NULL
+            BEGIN
+                SELECT CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM cashier_sessions sale_session
+                        WHERE sale_session.id = NEW.cashier_session_id
+                          AND sale_session.user_id = NEW.cashier_user_id
+                          AND sale_session.status = {Convert.ToInt32(CashierSessionStatus.Open)}
+                    )
+                    THEN RAISE(ABORT, 'session-bound sale requires matching open cashier session')
+                END;
+            END;
             """);
     }
 
