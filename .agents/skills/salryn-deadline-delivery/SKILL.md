@@ -26,7 +26,7 @@ Four hours is the product delivery target; seven hours is the client visit. Buil
 ### C01 — Manager/admin/cashier information architecture
 - **Manager navigation:** Dashboard; Accounts Receivables; Accounts Payable (**separate sidebar entry/screen, not just last tab**); Reports; Inventory; Stock Movements; Logistics, Procurement & Inventory. Clearly organized, no duplicate misleading entries. Admin appropriate additional system settings.
 - **Cashier navigation:** POS Checkout, Sales & Receipts, Logistics/Procurement limited to **Purchase Request, price quotation and supplier assignment**. Hide and server-deny receiving, stock count/returns, AP, treasury and administrative actions. All authenticated end users can submit PR, with correct entitlement enforcement. Verify direct API negative tests.
-- Rename visible `Utang` label to **Accounts Receivables** in manager/AR presentation, while preserving legacy database/API keys and existing receivables behavior. For credit tender, use clear customer-readable `Credit / Accounts Receivable` terminology.
+- Rename visible `Utang` label to **Accounts Receivables** in manager/AR presentation, while preserving legacy database/API keys and existing receivables behavior. For every AR request/credit request or originating credit-sale record, display the actual request/transaction date and the responsible operator's verified full display name (and customer identity where applicable); do not silently substitute login username as a complete name. For credit tender, use clear customer-readable `Credit / Accounts Receivable` terminology.
 
 ### C02 — Purchase Requisition (PR)
 - Any authenticated end user can request; persist **full legal/display name** as actual user attribution, timestamp/local display, department, required date, items, qty, estimated costs and reason. PR number unique, ordered and monotonically sequential under concurrency.
@@ -48,7 +48,7 @@ Four hours is the product delivery target; seven hours is the client visit. Buil
 
 ### C05 — Accounts Payable + treasury
 - Dedicated AP navigation with supplier invoice intake, PO/RR **three-way match**, approved variance, payable posting, aging, payment terms, due date and settlement.
-- Treasury/disbursement workflow: authorized cash/bank/cheque record, payment reference, partial/full amounts, actual payment date and approval. Supplier AP cash payments must **not** debit POS shift drawer. No direct cashier-only AP permissions.
+- Treasury/disbursement workflow: authorized cash/bank/cheque record, payment reference, partial/full amounts, actual payment date and approval. Provide cheque preview/print using actual bank/beneficiary/amount/date/reference fields; printing a cheque does not itself mark a payment settled, and any bank-side clearance must not be invented. Supplier AP cash payments must **not** debit POS shift drawer. No direct cashier-only AP permissions.
 - Preserve AP amount outstanding, returns/debit memos and audit chain across restart. Make source-free/unmatched documents explicit instead of pretending matched/paid.
 - Test happy path, partial, overpayment rejection, wrong-role/approval denial, duplicate payment attempt and correct AP aging.
 
