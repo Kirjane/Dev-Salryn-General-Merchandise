@@ -1,4 +1,4 @@
-; Salryn POS Beta RC1 — Inno Setup 6 installer script.
+; Salryn POS versioned Windows installer — Inno Setup 6 script.
 ;
 ; Packages the WebView2 app shell, local API host, branding assets,
 ; and React production dist.
@@ -28,6 +28,15 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0-rc1"
 #endif
+#ifndef MyStageDir
+  #define MyStageDir "..\artifacts\installer\staging\Salryn"
+#endif
+#ifndef MyOutputDir
+  #define MyOutputDir "..\artifacts\installer\setup"
+#endif
+#ifndef MyOutputBaseFilename
+  #define MyOutputBaseFilename "Salryn-POS-BetaRC1-Setup"
+#endif
 ; Stable AppId — must not change between Salryn POS installer builds.
 ; Inno Setup uses this to recognize upgrades of the same installed product.
 #define MyAppGuid      "A4E2B8C1-7D3F-4A91-9C2E-5F6A8B1C0D3E"
@@ -49,8 +58,8 @@ DefaultGroupName={#MyAppPublisher}\{#MyAppName}
 DisableProgramGroupPage=no
 UsePreviousAppDir=yes
 
-OutputDir=..\artifacts\installer\setup
-OutputBaseFilename=Salryn-POS-BetaRC1-Setup
+OutputDir={#MyOutputDir}
+OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile={#MyAppIcon}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -84,7 +93,7 @@ Name: "{commonappdata}\Salryn\receipts"; Permissions: users-modify
 [Files]
 ; Harvest everything from the staging folder (exe, DLLs, dist\, assets\, config).
 ; ignoreversion replaces existing app files on upgrade without touching ProgramData.
-Source: "..\artifacts\installer\staging\Salryn\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyStageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; WebView2 Evergreen Bootstrapper — extracted to {tmp}, deleted after install.
 ; Official Microsoft redistributable; not left in {app}.
 Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
@@ -152,7 +161,7 @@ begin
   begin
     MsgBox(
       'Salryn POS setup could not find the Microsoft Edge WebView2 Runtime bootstrapper.' + #13#10 +
-      'Re-download Salryn-POS-BetaRC1-Setup.exe from Kirjane Information Technology Services and try again.',
+      'Re-download the versioned Salryn POS setup from Kirjane Information Technology Services and try again.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -167,7 +176,7 @@ begin
   begin
     MsgBox(
       'Salryn POS could not start the WebView2 Runtime installer.' + #13#10 +
-      'Check your internet connection and run Salryn-POS-BetaRC1-Setup.exe again as administrator.',
+      'Check your internet connection and run the versioned Salryn POS setup again as administrator.',
       mbError, MB_OK);
     Result := False;
     Exit;

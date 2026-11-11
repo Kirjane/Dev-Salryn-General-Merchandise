@@ -1,4 +1,4 @@
-# Salryn POS Beta RC1 — staging and installer build script.
+# Salryn POS — versioned QA staging and installer build script.
 #
 # Stages Salryn.Desktop.WebView + Salryn.Api.Local + React dist + branding assets.
 # Optionally compiles installer\SalrynSetup.iss via Inno Setup 6 when -BuildInstaller is set.
@@ -26,7 +26,8 @@
 
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.0-rc1",
+    [string]$Version = "0.1.0-rc2.qa.1",
+    [string]$ApplicationSourceSha = "",
     [string]$Configuration = "Release",
     [string]$OutputDir = "",
     [string]$InnoSetupCompilerPath = "",
@@ -37,7 +38,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Write-Info([string]$Message) { Write-Host "[installer-rc1] $Message" }
+function Write-Info([string]$Message) { Write-Host "[salryn-installer] $Message" }
 
 if ($Help) {
     Write-Host @"
@@ -47,7 +48,8 @@ Build-SalrynBetaRc1Installer.ps1
   Compiles installer\SalrynSetup.iss via Inno Setup 6 when -BuildInstaller is set.
 
 Parameters:
-  -Version <semver>              Product version (default 0.1.0-rc1)
+  -Version <semver>              Immutable QA product version (default 0.1.0-rc2.qa.1)
+  -ApplicationSourceSha <sha>    Required frozen 40-character application commit SHA
   -Configuration <name>          dotnet publish configuration (default Release)
   -OutputDir <path>              Artifact root (default artifacts\installer)
   -InnoSetupCompilerPath <path>  Explicit path to ISCC.exe (overrides auto-discovery)
@@ -140,7 +142,7 @@ $repoRoot = Find-RepoRoot
 Set-Location $repoRoot
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $artifactRoot = Join-Path $repoRoot "artifacts\installer"
+    $artifactRoot = Join-Path $repoRoot "artifacts\versions\$Version"
 } else {
     $artifactRoot = if ([System.IO.Path]::IsPathRooted($OutputDir)) { $OutputDir } else { Join-Path $repoRoot $OutputDir }
 }
@@ -157,6 +159,22 @@ $webview2RedistDir = Join-Path $repoRoot "installer\redist"
 $webview2Bootstrapper = Join-Path $webview2RedistDir "MicrosoftEdgeWebview2Setup.exe"
 # Official Microsoft Evergreen Bootstrapper redirect (see installer/redist/README.md)
 $webview2BootstrapperUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+$setupBaseName = "Salryn-POS-v$Version-Win-x64-QA-Setup"
+$manifestPath = Join-Path $artifactRoot "build-manifest.json"
+
+if ($Version -notmatch '^0\.1\.0-rc2\.qa\.[1-9][0-9]*$') {
+    throw "QA packaging requires an immutable version such as 0.1.0-rc2.qa.1; received '$Version'."
+}
+
+$packagingSha = (& git -C $repoRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $packagingSha -notmatch '^[0-9a-f]{40}$') { throw "Could not resolve packaging Git SHA." }
+if ([string]::IsNullOrWhiteSpace($ApplicationSourceSha)) {
+    throw "-ApplicationSourceSha is required so the frozen application revision is explicit."
+}
+$resolvedApplicationSha = (& git -C $repoRoot rev-parse "$ApplicationSourceSha^{commit}").Trim()
+if ($LASTEXITCODE -ne 0 -or $resolvedApplicationSha -ne $ApplicationSourceSha.ToLowerInvariant()) {
+    throw "Application source SHA must be an exact 40-character commit present in this repository."
+}
 
 New-Item -ItemType Directory -Force -Path $stagingRoot, $setupDir, $webview2RedistDir | Out-Null
 
@@ -307,7 +325,32 @@ foreach ($asset in @("salryn-icon.ico","salryn-icon.png","salryn-banner-clear.pn
     "ProductionDataPath=%ProgramData%\Salryn\data\salryn.db"
     "WebView2=EvergreenBootstrapper"
     "WebView2Bootstrapper=installer\redist\MicrosoftEdgeWebview2Setup.exe"
-) | Set-Content -Path (Join-Path $publishDir "salryn-beta-rc1-installer-stage.txt") -Encoding UTF8
+) | Set-Content -Path (Join-Path $publishDir "salryn-installer-stage.txt") -Encoding UTF8
+
+$buildUtc = (Get-Date).ToUniversalTime().ToString('o')
+$dotnetVersion = (& dotnet --version).Trim()
+$nodeVersion = (& node --version).Trim()
+$npmVersion = (& npm --version).Trim()
+$manifest = [ordered]@{
+    product = "Salryn POS"
+    channel = "QA"
+    version = $Version
+    applicationSourceSha = $resolvedApplicationSha
+    packagingSha = $packagingSha
+    sourcePullRequest = "https://github.com/Kirjane/Salryn/pull/36"
+    buildIssue = "https://github.com/Kirjane/Salryn/issues/38"
+    builtUtc = $buildUtc
+    configuration = $Configuration
+    runtimeIdentifier = "win-x64"
+    selfContained = $false
+    dotnetSdk = $dotnetVersion
+    node = $nodeVersion
+    npm = $npmVersion
+    webView2Distribution = "Microsoft Evergreen Bootstrapper; internet may be required at install time"
+    installerFile = "$setupBaseName.exe"
+}
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $publishDir "build-manifest.json") -Force
 
 Write-Host ""
 Write-Info "Staging complete: $publishDir"
@@ -317,7 +360,7 @@ Write-Info "Staging complete: $publishDir"
 # ---------------------------------------------------------------------------
 if (-not $BuildInstaller) {
     Write-Host ""
-    Write-Host "BETA RC1 INSTALLER STAGE COMPLETE (staging only)"
+Write-Host "SALRYN VERSIONED INSTALLER STAGE COMPLETE (staging only)"
     Write-Host "App stage : $publishDir"
     Write-Host "Setup dir : $setupDir"
     Write-Host ""
@@ -336,31 +379,42 @@ if (-not (Test-Path -LiteralPath $webview2Bootstrapper)) {
 Write-Info "Found ISCC: $iscc"
 Write-Info "Compiling $issScript ..."
 
-& $iscc "/DMyAppVersion=$Version" $issScript
+& $iscc "/DMyAppVersion=$Version" "/DMyStageDir=$publishDir" "/DMyOutputDir=$setupDir" "/DMyOutputBaseFilename=$setupBaseName" $issScript
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed (exit $LASTEXITCODE)" }
 
-$setupExe = Get-ChildItem -Path $setupDir -Filter "*.exe" |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$expectedSetupPath = Join-Path $setupDir "$setupBaseName.exe"
+$setupExe = Get-Item -LiteralPath $expectedSetupPath -ErrorAction SilentlyContinue
 
 if (-not $setupExe) {
     throw "Setup EXE not found in $setupDir after ISCC run."
 }
 
 $sha256 = (Get-FileHash -Algorithm SHA256 -Path $setupExe.FullName).Hash.ToLowerInvariant()
+$sizeBytes = $setupExe.Length
 $shaFile = "$($setupExe.FullName).sha256.txt"
 @(
     "File=$($setupExe.Name)"
     "SHA256=$sha256"
+    "SizeBytes=$sizeBytes"
     "Version=$Version"
+    "ApplicationSourceSha=$resolvedApplicationSha"
+    "PackagingSha=$packagingSha"
     "ComputedUtc=$((Get-Date).ToUniversalTime().ToString('o'))"
-    "Note=Attach this file alongside the setup EXE in the GitHub Release."
+    "Channel=QA ONLY"
 ) | Set-Content -Path $shaFile -Encoding UTF8
 
+$manifest.installerSha256 = $sha256
+$manifest.installerSizeBytes = $sizeBytes
+$manifest.innoSetupCompiler = $iscc
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $publishDir "build-manifest.json") -Force
+
 Write-Host ""
-Write-Host "BETA RC1 INSTALLER EXE COMPILED"
+Write-Host "SALRYN VERSIONED INSTALLER EXE COMPILED"
 Write-Host "Setup EXE : $($setupExe.FullName)"
 Write-Host "SHA-256   : $sha256"
 Write-Host "SHA file  : $shaFile"
+Write-Host "Manifest  : $manifestPath"
 Write-Host "App stage : $publishDir"
 
 exit 0
