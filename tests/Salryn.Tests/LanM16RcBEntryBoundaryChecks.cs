@@ -49,7 +49,7 @@ public static class LanM16RcBEntryBoundaryChecks
     {
         AssertContains(app, "isRemoteClientBrowserLocation()", "App must classify non-loopback browser locations.");
         AssertContains(app, "isRemoteClientBrowserLocation() ? <RemoteClientApp /> : <ConsoleApp />", "LAN/non-loopback root must render remote client entry before console auth while loopback keeps the local console path.");
-        AssertContains(login, "Sign in to Salryn POS", "Local loopback login page must remain available.");
+        AssertContains(login, "Sign in to Salryn General Merchandise", "Local loopback login page must remain available.");
 
         // PRE-BETA-E: primary path is Salryn terminal shell; Remote Read-Only is support-only.
         foreach (string requiredCopy in new[]
@@ -60,7 +60,7 @@ public static class LanM16RcBEntryBoundaryChecks
             "Use the Host LAN address shown on the Host PC",
             "Pair this device, then sign in as Cashier or Manager",
             "Admin and Owner accounts remain host-local",
-            "Open Salryn POS terminal",
+            "Open Salryn General Merchandise terminal",
             "Internal support surfaces",
             "Open Remote Read-Only (support only)"
         })
@@ -68,7 +68,7 @@ public static class LanM16RcBEntryBoundaryChecks
             AssertContains(landing, requiredCopy, "Remote client landing copy missing: " + requiredCopy);
         }
 
-        AssertNotContains(landing, "Sign in to Salryn POS", "LAN landing must not show the local POS login.");
+        AssertNotContains(landing, "Sign in to Salryn General Merchandise", "LAN landing must not show the local POS login.");
         AssertContains(app, "type RemoteClientMode = \"activation\" | \"landing\" | \"remote-pos\" | \"remote-readonly\"", "Remote client modes must stay separate from host pages.");
         AssertContains(app, "function RemoteClientApp()", "Remote client app must own LAN client rendering.");
         AssertContains(app, "RemotePosClientPage onExitToLanding", "Remote client app must offer Remote POS terminal path.");
@@ -142,7 +142,7 @@ public static class LanM16RcBEntryBoundaryChecks
         AssertContains(appShell, "onNavigate(\"host-lan-control\")", "Host shell pending notification must open Host LAN Control.");
         AssertContains(appShell, "fetchRemotePosPairingHostStatus", "Host shell must poll pending Remote POS join requests.");
         AssertContains(appShell, "Permissions.StoreTerminalView", "Host shell pending join polling must be permission-gated.");
-        AssertContains(appShell, "Salryn POS", "Host shell footer must use client-facing branding.");
+        AssertContains(appShell, "Salryn General Merchandise", "Host shell footer must use client-facing branding.");
         AssertNotContains(appShell, "Salryn read-only operator console", "Host shell must remove stale read-only operator label.");
         AssertNotContains(dashboardPage, "Open Host LAN Control", "Dashboard must not expose incomplete terminal controls.");
         AssertNotContains(dashboardPage, "canOpenHostLanControl", "Dashboard must not carry stale LAN-card props.");

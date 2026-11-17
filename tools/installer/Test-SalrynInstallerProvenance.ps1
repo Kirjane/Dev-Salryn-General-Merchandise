@@ -3,7 +3,7 @@
 #
 # Creates an isolated temporary detached git worktree from HEAD and isolated
 # temporary output directories under $env:TEMP. Leaves the repository worktree,
-# %ProgramData%\Salryn, %LocalAppData%\Salryn, and %ProgramFiles%\...\Salryn POS untouched.
+# %ProgramData%\Salryn, %LocalAppData%\Salryn, and %ProgramFiles%\...\Salryn General Merchandise untouched.
 
 [CmdletBinding()]
 param(
@@ -369,7 +369,7 @@ try {
     # -----------------------------------------------------------------------
     $pos01Out = Join-Path $outBase "pos01\nested\clean-run"
     $pos01SetupDir = Join-Path $pos01Out "setup"
-    $pos01SetupExe = Join-Path $pos01SetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $pos01SetupExe = Join-Path $pos01SetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
 
     $pos01ViteCanary = Join-Path $testRoot "pos01-vite-canary.txt"
     $pos01ViteCanaryJs = $pos01ViteCanary.Replace('\', '\\')
@@ -509,7 +509,7 @@ try {
                    ($m2.authoritativeInstallerAllowed -eq $false) -and
                    ($rPos02Misuse.ExitCode -ne 0) -and
                    ($rPos02Misuse.Combined -match 'code=COMPILE_EXISTING_STAGE_FORBIDDEN') -and
-                   (-not (Test-Path -LiteralPath (Join-Path $pos02Out "setup\Salryn-POS-BetaRC1-Setup.exe")))
+                   (-not (Test-Path -LiteralPath (Join-Path $pos02Out "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe")))
     }
     Record-TestResult -Id "POS-02_DEV_SKIP_WEB_STAGE_MARKED_NONRELEASE" -Passed $pos02Ok -ObservedCode $(if ($pos02Ok) { "NONRELEASE_DEV_STAGE_NOT_ATTESTED" } else { "FAILED" }) -Notes "exit=$($rPos02.ExitCode)"
 
@@ -576,7 +576,7 @@ try {
     & robocopy (Join-Path $pos01Out "staging") (Join-Path $neg11Out "staging") /E /NFL /NDL /NJH /NJS /NC /NS /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-11" }
     New-Item -ItemType Directory -Force -Path (Join-Path $neg11Out "setup") | Out-Null
-    $neg11ExePath = Join-Path $neg11Out "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg11ExePath = Join-Path $neg11Out "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     Write-Utf8NoBom -Path $neg11ExePath -Content "STALE_NEG11_EXE"
     Add-Content -LiteralPath (Join-Path $neg11Out "staging\Salryn\dist\index.html") -Value "<!-- tampered-stage -->"
 
@@ -601,7 +601,7 @@ try {
     & robocopy (Join-Path $pos01Out "staging") (Join-Path $neg12Out "staging") /E /NFL /NDL /NJH /NJS /NC /NS /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-12" }
     New-Item -ItemType Directory -Force -Path (Join-Path $neg12Out "setup") | Out-Null
-    $neg12ExePath = Join-Path $neg12Out "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg12ExePath = Join-Path $neg12Out "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     Write-Utf8NoBom -Path $neg12ExePath -Content "STALE_NEG12_EXE"
     Remove-Item -Force -LiteralPath (Join-Path $neg12Out "staging\Salryn\WebView2Loader.dll")
 
@@ -625,7 +625,7 @@ try {
     # -----------------------------------------------------------------------
     $neg13AOut = Join-Path $outBase "neg13a"
     $neg13ASetupDir = Join-Path $neg13AOut "setup"
-    $neg13AExe = Join-Path $neg13ASetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $neg13AExe = Join-Path $neg13ASetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg13ASha = "$neg13AExe.sha256.txt"
     $neg13AProv = "$neg13AExe.provenance.json"
 
@@ -640,7 +640,7 @@ try {
 
     $neg13BOut = Join-Path $outBase "neg13b"
     $neg13BSetupDir = Join-Path $neg13BOut "setup"
-    $neg13BExe = Join-Path $neg13BSetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $neg13BExe = Join-Path $neg13BSetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg13BSha = "$neg13BExe.sha256.txt"
     $neg13BProv = "$neg13BExe.provenance.json"
 
@@ -654,7 +654,7 @@ try {
 
     $neg13COut = Join-Path $outBase "neg13c"
     $neg13CSetupDir = Join-Path $neg13COut "setup"
-    $neg13CExe = Join-Path $neg13CSetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $neg13CExe = Join-Path $neg13CSetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg13CSha = "$neg13CExe.sha256.txt"
     $neg13CProv = "$neg13CExe.provenance.json"
 
@@ -682,7 +682,7 @@ try {
     & robocopy (Join-Path $pos01Out "staging") (Join-Path $neg15Out "staging") /E /NFL /NDL /NJH /NJS /NC /NS /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-15" }
     New-Item -ItemType Directory -Force -Path (Join-Path $neg15Out "setup") | Out-Null
-    $neg15ExePath = Join-Path $neg15Out "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg15ExePath = Join-Path $neg15Out "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     Write-Utf8NoBom -Path $neg15ExePath -Content "STALE_NEG15_EXE"
     $neg15Manifest = Join-Path $neg15Out "staging\Salryn\salryn-installer-provenance-manifest.json"
     $neg15ManifestSha = "$neg15Manifest.sha256"
@@ -714,7 +714,7 @@ try {
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-16" }
     $neg16SetupDir = Join-Path $neg16Out "setup"
     New-Item -ItemType Directory -Force -Path $neg16SetupDir | Out-Null
-    $neg16StaleExe = Join-Path $neg16SetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $neg16StaleExe = Join-Path $neg16SetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg16StaleSha = "$neg16StaleExe.sha256.txt"
     $neg16StaleProv = "$neg16StaleExe.provenance.json"
     Write-Utf8NoBom -Path $neg16StaleExe -Content "STALE_PRE_F1_EXE"
@@ -735,7 +735,7 @@ try {
     # -----------------------------------------------------------------------
     $neg17Out = Join-Path $outBase "neg17"
     New-Item -ItemType Directory -Force -Path (Join-Path $neg17Out "setup") | Out-Null
-    $neg17Exe = Join-Path $neg17Out "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg17Exe = Join-Path $neg17Out "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg17Sha = "$neg17Exe.sha256.txt"
     $neg17Prov = "$neg17Exe.provenance.json"
     Write-Utf8NoBom -Path $neg17Exe -Content "STALE_PRE_17_EXE"
@@ -765,7 +765,7 @@ try {
     # -----------------------------------------------------------------------
     $neg18OutA = Join-Path $outBase "neg18a"
     New-Item -ItemType Directory -Force -Path (Join-Path $neg18OutA "setup") | Out-Null
-    $neg18AExe = Join-Path $neg18OutA "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg18AExe = Join-Path $neg18OutA "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg18ASha = "$neg18AExe.sha256.txt"
     $neg18AProv = "$neg18AExe.provenance.json"
     Write-Utf8NoBom -Path $neg18AExe -Content "STALE_PRE_18A_EXE"
@@ -815,7 +815,7 @@ try {
     & robocopy (Join-Path $pos01Out "staging") (Join-Path $neg23OutA "staging") /E /NFL /NDL /NJH /NJS /NC /NS /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-23A" }
     New-Item -ItemType Directory -Force -Path (Join-Path $neg23OutA "setup") | Out-Null
-    $neg23AExe = Join-Path $neg23OutA "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg23AExe = Join-Path $neg23OutA "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg23ASha = "$neg23AExe.sha256.txt"
     $neg23AProv = "$neg23AExe.provenance.json"
     Write-Utf8NoBom -Path $neg23AExe -Content "STALE_23A"
@@ -832,7 +832,7 @@ try {
     & robocopy (Join-Path $pos01Out "staging") (Join-Path $neg23OutB "staging") /E /NFL /NDL /NJH /NJS /NC /NS /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Failed copying pos01 staging for NEG-23B" }
     New-Item -ItemType Directory -Force -Path (Join-Path $neg23OutB "setup") | Out-Null
-    $neg23BExe = Join-Path $neg23OutB "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg23BExe = Join-Path $neg23OutB "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg23BSha = "$neg23BExe.sha256.txt"
     $neg23BProv = "$neg23BExe.provenance.json"
     Write-Utf8NoBom -Path $neg23BExe -Content "STALE_23B"
@@ -848,7 +848,7 @@ try {
 
     $neg23OutC = Join-Path $outBase "neg23c"
     New-Item -ItemType Directory -Force -Path (Join-Path $neg23OutC "setup") | Out-Null
-    $neg23CExe = Join-Path $neg23OutC "setup\Salryn-POS-BetaRC1-Setup.exe"
+    $neg23CExe = Join-Path $neg23OutC "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $neg23CSha = "$neg23CExe.sha256.txt"
     $neg23CProv = "$neg23CExe.provenance.json"
     Write-Utf8NoBom -Path $neg23CExe -Content "STALE_23C"
@@ -970,7 +970,7 @@ try {
     $standin19Staging = Join-Path $standin19 "staging\Salryn"
     New-Item -ItemType Directory -Force -Path $standin19Setup, $standin19Staging | Out-Null
     $canary19Root = Join-Path $standin19 "canary.txt"
-    $canary19Exe = Join-Path $standin19Setup "Salryn-POS-BetaRC1-Setup.exe"
+    $canary19Exe = Join-Path $standin19Setup "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     $canary19Payload = Join-Path $standin19Staging "canary.dll"
     Write-Utf8NoBom -Path $canary19Root -Content "CANARY_ROOT_19"
     Write-Utf8NoBom -Path $canary19Exe -Content "CANARY_EXE_19"
@@ -1832,8 +1832,8 @@ public static class SalrynTestKnownFolder {
             if (-not [string]::IsNullOrWhiteSpace($outRootA)) { $r7CleanupDirs.Add($outRootA) }
             $escapedRootA = [regex]::Escape($outRootA)
             $verifyLineAOk = ($rPos04A.Combined -match ("(?m)^Verify cmd\s*:\s*powershell .*-VerifyStageOnly -OutputDir `"" + $escapedRootA + "`""))
-            $provAPath = Join-Path $outRootA "setup\Salryn-POS-BetaRC1-Setup.exe.provenance.json"
-            $setupAPath = Join-Path $outRootA "setup\Salryn-POS-BetaRC1-Setup.exe"
+            $provAPath = Join-Path $outRootA "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe.provenance.json"
+            $setupAPath = Join-Path $outRootA "setup\Salryn-General-Merchandise-BetaRC1-Setup.exe"
             $manifestAPath = Join-Path $outRootA "staging\Salryn\salryn-installer-provenance-manifest.json"
             if ((Test-Path -LiteralPath $provAPath) -and (Test-Path -LiteralPath $setupAPath) -and (Test-Path -LiteralPath $manifestAPath)) {
                 $provA = Get-Content -LiteralPath $provAPath -Raw | ConvertFrom-Json

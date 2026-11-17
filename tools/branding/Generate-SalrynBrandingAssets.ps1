@@ -1,11 +1,11 @@
-# Generates Salryn Beta RC1 branding assets from the approved source icon PNG.
+# Generates General Merchandise branding assets from the approved repository sources.
 # Run from repo root: powershell -File tools/branding/Generate-SalrynBrandingAssets.ps1
 
 [CmdletBinding()]
 param(
-    [string]$SourceIcon = "C:\Users\kirch\Desktop\Salryn Icon\icon type.png",
-    [string]$SourceBannerClear = "C:\Users\kirch\Desktop\Salryn Icon\banner type clear.png",
-    [string]$SourceBannerFilled = "C:\Users\kirch\Desktop\Salryn Icon\banner type filled.png"
+    [string]$SourceIcon,
+    [string]$SourceBannerClear,
+    [string]$SourceBannerFilled
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +26,10 @@ function Find-RepoRoot {
 
 $repoRoot = Find-RepoRoot
 $toolProject = Join-Path $repoRoot "tools\Salryn.Tools.BrandingAssets\Salryn.Tools.BrandingAssets.csproj"
+$sourceRoot = Join-Path $repoRoot "assets\branding\general-merchandise\source"
+if ([string]::IsNullOrWhiteSpace($SourceIcon)) { $SourceIcon = Join-Path $sourceRoot "salryn-gm-app-icon.png" }
+if ([string]::IsNullOrWhiteSpace($SourceBannerClear)) { $SourceBannerClear = Join-Path $sourceRoot "salryn-gm-installer-lockup.png" }
+if ([string]::IsNullOrWhiteSpace($SourceBannerFilled)) { $SourceBannerFilled = Join-Path $sourceRoot "salryn-gm-repo-banner.png" }
 
 foreach ($path in @($SourceIcon, $SourceBannerClear, $SourceBannerFilled)) {
     if (-not (Test-Path -LiteralPath $path)) {

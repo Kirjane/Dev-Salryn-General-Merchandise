@@ -1,4 +1,4 @@
-# Salryn POS Beta RC1 — installer lane
+# Salryn General Merchandise Beta RC1 — installer lane
 
 This folder contains the Inno Setup 6 script (`SalrynSetup.iss`) for the Beta RC1
 Windows installer.
@@ -58,14 +58,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\installer\Build-Salryn
 
 | Property | Value |
 |---|---|
-| Display name | Salryn POS |
+| Display name | Salryn General Merchandise |
 | Publisher | Kirjane Information Technology Services |
-| Install path | `C:\Program Files\Kirjane Information Technology Services\Salryn POS` |
+| Install path | `C:\Program Files\Kirjane Information Technology Services\Salryn General Merchandise` |
 | Production data | `C:\ProgramData\Salryn` (never removed on uninstall) |
-| Desktop shortcut | Salryn POS |
-| Start Menu folder | `Kirjane Information Technology Services\Salryn POS` |
+| Desktop shortcut | Salryn General Merchandise |
+| Start Menu folder | `Kirjane Information Technology Services\Salryn General Merchandise` |
 | App / shortcut icon | `assets\branding\salryn-icon.ico` |
-| Output EXE | `<output-root>\setup\Salryn-POS-BetaRC1-Setup.exe` (defaults to `<KnownFolder:LocalAppData>\SalrynInstallerBuilds\run-<utc>-<id>\setup\Salryn-POS-BetaRC1-Setup.exe`; override with `-OutputDir <new-private-path>`; exact `Setup EXE:` and `-VerifyStageOnly` command are printed at completion) |
+| Output EXE | `<output-root>\setup\Salryn-General-Merchandise-BetaRC1-Setup.exe` (defaults to `<KnownFolder:LocalAppData>\SalrynInstallerBuilds\run-<utc>-<id>\setup\Salryn-General-Merchandise-BetaRC1-Setup.exe`; override with `-OutputDir <new-private-path>`; exact `Setup EXE:` and `-VerifyStageOnly` command are printed at completion) |
 | WebView2 | Evergreen Bootstrapper (`installer/redist/MicrosoftEdgeWebview2Setup.exe`) |
 
 ---
@@ -80,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\installer\Build-Salryn
 
 ---
 
-## Installed layout (under `C:\Program Files\Kirjane Information Technology Services\Salryn POS`)
+## Installed layout (under `C:\Program Files\Kirjane Information Technology Services\Salryn General Merchandise`)
 
 ```
 Salryn.Desktop.WebView.exe      ← WebView2 app shell — user-facing entry point
@@ -95,9 +95,9 @@ salryn-beta-rc1-installer-stage.txt
 
 ## End-user experience
 
-- The client receives **`Salryn-POS-BetaRC1-Setup.exe`** only.
+- The client receives **`Salryn-General-Merchandise-BetaRC1-Setup.exe`** only.
 - They run the installer (standard Windows wizard).
-- Setup installs WebView2 Runtime if needed, then Salryn POS.
-- After installation they launch **Salryn POS** from the desktop or Start Menu shortcut.
+- Setup installs WebView2 Runtime if needed, then Salryn General Merchandise.
+- After installation they launch **Salryn General Merchandise** from the desktop or Start Menu shortcut.
 - They do **not** need PowerShell, a browser, localhost, Inno Setup, or a manual WebView2 install.
 - Production data remains under `%ProgramData%\Salryn` and is preserved on upgrade/uninstall.

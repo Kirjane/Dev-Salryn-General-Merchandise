@@ -172,7 +172,7 @@ export function PrintableCustomerOrderModal({ open, onClose, order, storeSetting
             </div>
             <div className="space-y-4 text-right">
               <p className="text-[11px] text-slate-500">
-                Salryn POS & Customer Order Fulfillment
+                Salryn General Merchandise & Customer Order Fulfillment
               </p>
               <div className="pt-6 border-b border-dashed border-slate-300 w-3/4 ml-auto"></div>
               <p className="text-slate-600">Store Staff / Releaser</p>

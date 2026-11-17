@@ -32,7 +32,7 @@ public static class WebA3ShellDesignSystemChecks
         RequireContains(dashboardPageText, "fetchDashboardSummary", "Dashboard must read the dashboard summary.");
         RequireContains(webAppText, "AppShell", "Authenticated app must render through AppShell.");
         RequireContains(webAppText, "useAppSession", "App must remain session-aware.");
-        RequireContains(loginPageText, "Sign in to Salryn POS", "Login must use client-facing Salryn POS branding.");
+        RequireContains(loginPageText, "Sign in to Salryn General Merchandise", "Login must use client-facing General Merchandise branding.");
         RequireNotContains(loginPageText, "local API", "Login must not expose local API diagnostics.");
 
         // Guard wired into CoreSmoke.

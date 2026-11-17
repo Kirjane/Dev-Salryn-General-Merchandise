@@ -92,7 +92,7 @@ finally {
 }
 
 @(
-    "Product=Salryn POS"
+    "Product=Salryn General Merchandise"
     "Lane=I1A-CLIENT-HANDOFF-REPAIR"
     "StagedUtc=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ')"
     "Configuration=$Configuration"

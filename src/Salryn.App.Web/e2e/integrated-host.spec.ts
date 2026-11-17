@@ -141,7 +141,7 @@ test.describe("INTEGRATED_HOST live Host acceptance @integrated", () => {
 
     try {
       await page.goto(`${HOST_URL}/`);
-      await expect(page.getByRole("heading", { name: "Sign in to Salryn POS" })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole("heading", { name: "Sign in to Salryn General Merchandise" })).toBeVisible({ timeout: 15000 });
       await page.getByLabel("Username").fill(username);
       await page.locator("#login-password").fill(password);
       await page.getByRole("button", { name: /Sign in/i }).click();

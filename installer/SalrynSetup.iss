@@ -1,4 +1,4 @@
-; Salryn POS Beta RC1 — Inno Setup 6 installer script.
+; Salryn General Merchandise Beta RC1 — Inno Setup 6 installer script.
 ;
 ; Packages the WebView2 app shell, local API host, branding assets,
 ; and React production dist.
@@ -17,11 +17,11 @@
 ;   Run via:  tools\installer\Build-SalrynBetaRc1Installer.ps1 -BuildInstaller
 ;
 ; End users:
-;   Run Salryn-POS-BetaRC1-Setup.exe.  No PowerShell, no localhost, no Inno Setup needed.
-;   After installation launch Salryn POS from the desktop or Start Menu shortcut.
+;   Run Salryn-General-Merchandise-BetaRC1-Setup.exe. No PowerShell, localhost, or Inno Setup is needed.
+;   After installation launch Salryn General Merchandise from the desktop or Start Menu shortcut.
 
-#define MyAppName      "Salryn POS"
-#define MyAppShortName "Salryn"
+#define MyAppName      "Salryn General Merchandise"
+#define MyAppShortName "Salryn GM"
 #define MyAppPublisher "Kirjane Information Technology Services"
 #define MyAppExeName   "Salryn.Desktop.WebView.exe"
 #define MyAppIcon      "..\assets\branding\salryn-icon.ico"
@@ -37,7 +37,7 @@
 #ifndef MySourceRevision
   #define MySourceRevision ""
 #endif
-; Stable AppId — must not change between Salryn POS installer builds.
+; Stable AppId — must not change between Salryn General Merchandise installer builds.
 ; Inno Setup uses this to recognize upgrades of the same installed product.
 #define MyAppGuid      "A4E2B8C1-7D3F-4A91-9C2E-5F6A8B1C0D3E"
 #define WebView2ClientId "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -47,19 +47,19 @@ AppId={{{#MyAppGuid}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-AppPublisherURL=https://github.com/Kirch-Nairu/Salryn
+AppPublisherURL=https://github.com/Kirch-Nairu/Salryn-General-Merchandise
 AppSupportURL=mailto:salryn.info@gmail.com
-AppUpdatesURL=https://github.com/Kirch-Nairu/Salryn/releases
+AppUpdatesURL=https://github.com/Kirch-Nairu/Salryn-General-Merchandise/releases
 
 ; Install under the company publisher folder.
-DefaultDirName={autopf}\Kirjane Information Technology Services\Salryn POS
-; Start Menu: Kirjane Information Technology Services\Salryn POS
+DefaultDirName={autopf}\Kirjane Information Technology Services\Salryn General Merchandise
+; Start Menu: Kirjane Information Technology Services\Salryn General Merchandise
 DefaultGroupName={#MyAppPublisher}\{#MyAppName}
 DisableProgramGroupPage=no
 UsePreviousAppDir=yes
 
 OutputDir={#SetupOutputDir}
-OutputBaseFilename=Salryn-POS-BetaRC1-Setup
+OutputBaseFilename=Salryn-General-Merchandise-BetaRC1-Setup
 SetupIconFile={#MyAppIcon}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -100,10 +100,10 @@ Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: delete
 
 [Icons]
 ; Start Menu shortcut
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\branding\salryn-icon.ico"; WorkingDir: "{app}"; Comment: "Start Salryn POS"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\branding\salryn-icon.ico"; WorkingDir: "{app}"; Comment: "Start Salryn General Merchandise"
 
 ; Desktop shortcut (optional, offered in [Tasks])
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\branding\salryn-icon.ico"; Tasks: desktopicon; WorkingDir: "{app}"; Comment: "Start Salryn POS"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\branding\salryn-icon.ico"; Tasks: desktopicon; WorkingDir: "{app}"; Comment: "Start Salryn General Merchandise"
 
 [Run]
 ; Offer to launch immediately after install
@@ -160,8 +160,8 @@ begin
   if not FileExists(Bootstrapper) then
   begin
     MsgBox(
-      'Salryn POS setup could not find the Microsoft Edge WebView2 Runtime bootstrapper.' + #13#10 +
-      'Re-download Salryn-POS-BetaRC1-Setup.exe from Kirjane Information Technology Services and try again.',
+      'Salryn General Merchandise setup could not find the Microsoft Edge WebView2 Runtime bootstrapper.' + #13#10 +
+      'Re-download Salryn-General-Merchandise-BetaRC1-Setup.exe from Kirjane Information Technology Services and try again.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -175,8 +175,8 @@ begin
   if not Exec(Bootstrapper, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
     MsgBox(
-      'Salryn POS could not start the WebView2 Runtime installer.' + #13#10 +
-      'Check your internet connection and run Salryn-POS-BetaRC1-Setup.exe again as administrator.',
+      'Salryn General Merchandise could not start the WebView2 Runtime installer.' + #13#10 +
+      'Check your internet connection and run Salryn-General-Merchandise-BetaRC1-Setup.exe again as administrator.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -186,7 +186,7 @@ begin
   begin
     MsgBox(
       'Microsoft Edge WebView2 Runtime installation failed (exit code ' + IntToStr(ResultCode) + ').' + #13#10 +
-      'Salryn POS needs WebView2 to display the app window.' + #13#10 +
+      'Salryn General Merchandise needs WebView2 to display the app window.' + #13#10 +
       'Check your internet connection, then re-run the Salryn installer as administrator.',
       mbError, MB_OK);
     Result := False;
@@ -203,8 +203,8 @@ begin
   begin
     MsgBox(
       'WebView2 Runtime setup finished, but Salryn could not confirm the runtime is installed.' + #13#10 +
-      'Reboot this PC, then open Salryn POS from the Start Menu or desktop shortcut.' + #13#10 +
-      'If the app still cannot start, re-run Salryn-POS-BetaRC1-Setup.exe.',
+      'Reboot this PC, then open Salryn General Merchandise from the Start Menu or desktop shortcut.' + #13#10 +
+      'If the app still cannot start, re-run Salryn-General-Merchandise-BetaRC1-Setup.exe.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -231,7 +231,7 @@ begin
       if not InstallWebView2Runtime then
       begin
         RaiseException(
-          'Salryn POS requires Microsoft Edge WebView2 Runtime. Setup could not install it. ' +
+          'Salryn General Merchandise requires Microsoft Edge WebView2 Runtime. Setup could not install it. ' +
           'Re-run the installer with internet access, or contact salryn.info@gmail.com.');
       end;
     end;

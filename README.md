@@ -1,4 +1,4 @@
-# Salryn POS
+# Salryn General Merchandise
 
 Salryn is an offline-ready point-of-sale and retail operations platform developed for micro, small, and medium enterprises. It centralizes sales, inventory, stock movement, receipts, reporting, user activity, and local data protection in one Windows-based system.
 
@@ -68,7 +68,7 @@ The solution is positioned for controlled pilot implementation with selected MSM
 
 ## Product and Publisher
 
-**Product:** Salryn POS  
+**Product:** Salryn General Merchandise
 **Publisher:** Kirjane Information Technology Services
 
 Salryn is proprietary software. Access, deployment, licensing, and use are subject to the applicable written agreement with Kirjane Information Technology Services.

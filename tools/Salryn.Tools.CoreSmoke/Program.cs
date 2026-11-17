@@ -94,6 +94,7 @@ public static class Program
         UiA1RAdminTablesVisualAlignmentChecks.Run();
         UiA1RSettingsBackupAuditVisualAlignmentChecks.Run();
         J20DevelopmentLaunchModeChecks.Run();
+        GeneralMerchandiseBrandIdentityChecks.Run();
         WebA1LocalApiReactDashboardChecks.Run();
         WebA2LocalApiAuthSessionChecks.Run();
         WebA3ShellDesignSystemChecks.Run();

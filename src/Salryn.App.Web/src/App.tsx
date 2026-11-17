@@ -208,7 +208,7 @@ function RemoteClientApp() {
               <Layers3 aria-hidden="true" size={21} />
             </span>
             <div>
-              <p className="text-sm font-bold">Salryn POS</p>
+              <p className="text-sm font-bold">Salryn General Merchandise</p>
               <p className="text-xs text-slate-400">Support · Remote Read-Only</p>
             </div>
           </div>
@@ -277,8 +277,8 @@ function ConsoleApp() {
 
   async function handleLogout() { try { await logout(); } catch {} queryClient.removeQueries(); void sessionQuery.refetch(); }
 
-  if (isBootstrapLoading || sessionQuery.isLoading || licenseStatusQuery.isLoading) return <FullScreenCenter><p className="text-sm text-slate-300">Starting Salryn POS...</p></FullScreenCenter>;
-  if (bootstrapError || sessionQuery.isError || licenseStatusQuery.isError) return <FullScreenCenter><div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-xl"><h1 className="text-xl font-semibold text-slate-900">Salryn POS unavailable</h1><p className="mt-2 text-sm text-slate-500">{bootstrapError || (licenseStatusQuery.error as Error | null)?.message || "Salryn could not start on this device."}</p><div className="mt-6"><Button onClick={() => { void refreshBootstrapStatus(); void sessionQuery.refetch(); void licenseStatusQuery.refetch(); }}>Try again</Button></div></div></FullScreenCenter>;
+  if (isBootstrapLoading || sessionQuery.isLoading || licenseStatusQuery.isLoading) return <FullScreenCenter><p className="text-sm text-slate-300">Starting Salryn General Merchandise...</p></FullScreenCenter>;
+  if (bootstrapError || sessionQuery.isError || licenseStatusQuery.isError) return <FullScreenCenter><div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-xl"><h1 className="text-xl font-semibold text-slate-900">Salryn General Merchandise unavailable</h1><p className="mt-2 text-sm text-slate-500">{bootstrapError || (licenseStatusQuery.error as Error | null)?.message || "Salryn could not start on this device."}</p><div className="mt-6"><Button onClick={() => { void refreshBootstrapStatus(); void sessionQuery.refetch(); void licenseStatusQuery.refetch(); }}>Try again</Button></div></div></FullScreenCenter>;
   if (!isHostLicenseReady(licenseStatusQuery.data)) return <div className="min-h-screen bg-[#f6f7f9] p-6"><div className="mx-auto max-w-6xl"><LicensePage /></div></div>;
   if (bootstrapStatus?.firstRunRequired) return <BootstrapSetupPage status={bootstrapStatus} onCompleted={() => { void refreshBootstrapStatus(); void queryClient.invalidateQueries({ queryKey: ["session"] }); }} />;
   if (!sessionQuery.data?.isAuthenticated) return <LoginPage onLoggedIn={() => void queryClient.invalidateQueries({ queryKey: ["session"] })} />;

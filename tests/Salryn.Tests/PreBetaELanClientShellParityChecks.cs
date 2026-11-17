@@ -44,7 +44,7 @@ public static class PreBetaELanClientShellParityChecks
         RequireContains(sessions, "Admin and Owner accounts are host-local", "Admin/Owner LAN block message must remain.");
 
         // Landing: primary terminal path; Remote Read-Only gated
-        RequireContains(landing, "Open Salryn POS terminal", "Landing must open Salryn terminal as primary CTA.");
+        RequireContains(landing, "Open Salryn General Merchandise terminal", "Landing must open Salryn terminal as primary CTA.");
         RequireContains(landing, "Terminal Mode", "Landing must use Terminal Mode language.");
         RequireContains(landing, "Internal support surfaces", "Remote Read-Only must be under internal support surfaces.");
         RequireContains(landing, "support/diagnostic only", "Remote Read-Only must be marked support/diagnostic only.");

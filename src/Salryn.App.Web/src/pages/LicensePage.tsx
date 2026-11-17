@@ -72,7 +72,7 @@ function friendlyInstallError(raw: string | null | undefined, code?: string | nu
     return "This license format is not supported by this Salryn version. Ask Kirjane Information Technology Services for an updated license.";
   }
   if (lower.includes("applicationid")) {
-    return "This license is not for Salryn POS. Ask Kirjane Information Technology Services for the correct license.";
+    return "This license is not for Salryn General Merchandise. Ask Kirjane Information Technology Services for the correct license.";
   }
   if (lower.includes("storeid") || lower.includes("identity fields")) {
     return "This license is missing required store or customer details. Ask Kirjane Information Technology Services for a new signed license.";
@@ -508,7 +508,8 @@ export function LicensePage() {
 
         <section className="mt-10 rounded-xl border border-[#E5E7EB] bg-white p-5 sm:p-6" aria-labelledby="salryn-product-title">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#1F4B7A]">Product information</p>
-          <h2 id="salryn-product-title" className="mt-3 text-xl font-semibold text-[#111827]">Salryn POS</h2>
+          <h2 id="salryn-product-title" className="mt-3 text-xl font-semibold text-[#111827]">Salryn General Merchandise</h2>
+          <p className="mt-1 text-sm font-medium text-[#047857]">A flavor of the Salryn Kernel.</p>
           <p className="mt-2 text-sm font-semibold text-[#111827]">
             A product of Kirjane Information Technology Services.
           </p>

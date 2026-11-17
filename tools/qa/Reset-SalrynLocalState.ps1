@@ -412,7 +412,7 @@ Write-Host "Logs reset            : $logsReset (requested=$IncludeLogs)"
 Write-Host "Folders recreated     : yes"
 Write-Host "Write test            : $(if ($writeTestPass) { 'PASS' } else { 'FAIL' })"
 Write-Host ""
-Write-Host "Next: launch Salryn POS from the desktop/Start Menu shortcut for a fresh QA session."
+Write-Host "Next: launch Salryn General Merchandise from the desktop/Start Menu shortcut for a fresh QA session."
 Write-Host "Old state is preserved under: $backupRoot"
 
 if (-not $writeTestPass) {
