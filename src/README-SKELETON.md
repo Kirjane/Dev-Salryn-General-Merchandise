@@ -1,4 +1,4 @@
-﻿# Salryn Source Skeleton
+# Salryn Source Skeleton
 
 Status:
 PHASE 1 SKELETON ONLY.
@@ -10,7 +10,7 @@ Projects:
 - Salryn.Tests
 
 Current rule:
-No Salryn POS business logic yet.
+No Salryn General Merchandise business logic yet.
 
 Build status:
 Solution builds successfully.

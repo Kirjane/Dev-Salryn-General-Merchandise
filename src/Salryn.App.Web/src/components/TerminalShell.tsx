@@ -66,7 +66,7 @@ export function TerminalShell({
       onSignOut={onSignOut}
       signOutTitle="Sign out of this terminal?"
       signOutDescription="You will need to sign in again. This terminal stays paired to the Host."
-      footerLabel={hostLabel ? `Salryn POS · Host ${hostLabel}` : "Salryn POS · LAN terminal"}
+      footerLabel={hostLabel ? `Salryn General Merchandise · Host ${hostLabel}` : "Salryn General Merchandise · LAN terminal"}
       headerAction={headerAction}
     >
       {children}
@@ -94,7 +94,7 @@ export function TerminalEntryFrame({
             <Layers3 aria-hidden="true" size={22} strokeWidth={2.25} />
           </div>
           <div className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-bold">Salryn POS</span>
+            <span className="block truncate text-sm font-bold">Salryn General Merchandise</span>
             <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
               Terminal setup

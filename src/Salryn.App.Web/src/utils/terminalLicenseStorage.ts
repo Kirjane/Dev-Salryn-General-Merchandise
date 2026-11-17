@@ -87,7 +87,7 @@ export function inspectTerminalLicenseCandidate(
   }
 
   if (requiredString(document.ApplicationId) !== "Salryn.POS") {
-    return { candidate: null, error: "This license is not for Salryn POS." };
+    return { candidate: null, error: "This license is not for Salryn General Merchandise." };
   }
 
   const licenseId = requiredString(document.LicenseId);

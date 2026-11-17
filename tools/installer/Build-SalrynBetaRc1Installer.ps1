@@ -1,4 +1,4 @@
-﻿# Salryn POS Beta RC1 — source-bound staging and installer build script.
+# Salryn General Merchandise Beta RC1 — source-bound staging and installer build script.
 #
 # Enforces source custody (Git HEAD SHA, clean worktree, optional -ExpectedSourceSha)
 # before any network download, staging cleanup, web build, .NET publish, or packaging.
@@ -1476,7 +1476,7 @@ function Remove-StaleSetupArtifacts {
         Write-ProvenanceFailure -Code "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN" -HeadSha $HeadSha -Detail "Setup directory cannot be a reparse point: $SetupDir"
     }
     Assert-NoReparsePointsOrTraversal -RootDir $SetupDir -HeadSha $HeadSha -ContextLabel "setup-dir" -ReparseErrorCode "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN"
-    $setupExePath = Join-Path $SetupDir "Salryn-POS-BetaRC1-Setup.exe"
+    $setupExePath = Join-Path $SetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
     foreach ($staleTarget in @($setupExePath, "$setupExePath.sha256.txt", "$setupExePath.provenance.json")) {
         $staleItem = Get-Item -LiteralPath $staleTarget -Force -ErrorAction SilentlyContinue
         if ($null -ne $staleItem) {
@@ -2791,7 +2791,7 @@ try {
     # Human-readable stage metadata (relative paths only; no hostnames/usernames/secrets)
     $stagedUtc = (Get-Date).ToUniversalTime().ToString("o")
     $stageStampContent = (@(
-        "Product=Salryn POS"
+        "Product=Salryn General Merchandise"
         "Publisher=Kirjane Information Technology Services"
         "ProductVersion=$Version"
         "Configuration=$Configuration"
@@ -2832,7 +2832,7 @@ try {
     $manifestObject = [ordered]@{
         schemaVersion               = "1.0"
         manifestId                  = $manifestId
-        product                     = "Salryn POS"
+        product                     = "Salryn General Merchandise"
         publisher                   = "Kirjane Information Technology Services"
         productVersion              = $Version
         configuration               = $Configuration
@@ -2934,7 +2934,7 @@ if ($redistSha256 -ne $expectedRedistSha) {
 }
 
 [void](Assert-OutputDirSafe -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots)
-$setupExePath = Join-Path $setupDir "Salryn-POS-BetaRC1-Setup.exe"
+$setupExePath = Join-Path $setupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
 $shaFile = "$setupExePath.sha256.txt"
 $provenanceFile = "$setupExePath.provenance.json"
 
@@ -3014,7 +3014,7 @@ Write-Utf8NoBom -Path $shaFile -Content $shaTxtContent
 
 $provenanceObject = [ordered]@{
     schemaVersion               = "1.0"
-    product                     = "Salryn POS"
+    product                     = "Salryn General Merchandise"
     publisher                   = "Kirjane Information Technology Services"
     setupFileName               = $setupItem.Name
     setupExeBytes               = $setupBytes

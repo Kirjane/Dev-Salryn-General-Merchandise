@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Salryn POS Playwright harness — two strictly separated tiers.
+ * Salryn General Merchandise Playwright harness — two strictly separated tiers.
  *
  *  - Project `mocked-ui`       : synthetic `/api/*` fixtures only (MOCKED_UI). Used by
  *                                `npm run test:e2e`, `npm run test:visual`, `npm run test:visual:update`.

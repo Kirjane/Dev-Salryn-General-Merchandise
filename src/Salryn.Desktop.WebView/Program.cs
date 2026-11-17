@@ -12,9 +12,9 @@ internal static class Program
         if (!IsWebView2RuntimeAvailable())
         {
             MessageBox.Show(
-                "Salryn POS could not start because Microsoft Edge WebView2 Runtime is missing or damaged.\n" +
+                "Salryn General Merchandise could not start because Microsoft Edge WebView2 Runtime is missing or damaged.\n" +
                 "Re-run the Salryn installer or install WebView2 Runtime, then reopen Salryn.",
-                "Salryn POS",
+                "Salryn General Merchandise",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -38,8 +38,8 @@ internal static class Program
         if (!apiReady)
         {
             string apiMessage = DevHostConfig.IsInstalledLayout()
-                ? "Salryn POS could not start its local service.\n\n" +
-                  "Close any other Salryn windows, then open Salryn POS again from the Start Menu or desktop shortcut.\n" +
+                ? "Salryn General Merchandise could not start its local service.\n\n" +
+                  "Close any other Salryn windows, then open Salryn General Merchandise again from the Start Menu or desktop shortcut.\n" +
                   "If the problem continues, re-run the Salryn installer or contact salryn.info@gmail.com."
                 : "The Salryn local API at " + DevHostConfig.ApiBaseUrl + " is not responding.\n\n" +
                   "Start it manually with:\n" +
@@ -50,7 +50,7 @@ internal static class Program
             {
                 MessageBox.Show(
                     apiMessage,
-                    "Salryn POS",
+                    "Salryn General Merchandise",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 apiManager.Dispose();
@@ -59,7 +59,7 @@ internal static class Program
 
             DialogResult choice = MessageBox.Show(
                 apiMessage,
-                "Salryn POS",
+                "Salryn General Merchandise",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
@@ -76,7 +76,7 @@ internal static class Program
         {
             MessageBox.Show(
                 configurationRejection + "\n\nFalling back to " + DevHostConfig.DefaultViteUrl + ".",
-                "Salryn POS",
+                "Salryn General Merchandise",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
         }

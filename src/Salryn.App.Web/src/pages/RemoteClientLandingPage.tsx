@@ -16,7 +16,7 @@ type RemoteClientLandingPageProps = {
 
 /**
  * Terminal client entry after license activation.
- * Primary path: Salryn POS terminal (pair + Cashier/Manager login).
+ * Primary path: Salryn General Merchandise terminal (pair + Cashier/Manager login).
  * Remote Read-Only is support/internal only — not a normal beta choice.
  */
 export function RemoteClientLandingPage({
@@ -61,7 +61,7 @@ export function RemoteClientLandingPage({
             <Layers3 aria-hidden="true" size={21} />
           </div>
           <div>
-            <p className="text-sm font-bold">Salryn POS</p>
+            <p className="text-sm font-bold">Salryn General Merchandise</p>
             <p className="text-xs text-slate-400">Terminal Mode · Client entry</p>
           </div>
         </div>
@@ -72,7 +72,7 @@ export function RemoteClientLandingPage({
         <div className="mb-6">
           <h1 className="text-3xl font-semibold text-slate-950">Open Salryn on this terminal</h1>
           <p className="mt-2 text-base text-slate-600">
-            Same Salryn POS product language as the Host workstation. Cashier and Manager only — Host admin stays on the Host PC.
+            Same Salryn General Merchandise product language as the Host workstation. Cashier and Manager only — Host admin stays on the Host PC.
           </p>
         </div>
 
@@ -121,7 +121,7 @@ export function RemoteClientLandingPage({
               className="w-full rounded-lg border border-blue-200 bg-white px-5 py-4 text-left shadow-sm hover:border-blue-300 hover:bg-blue-50"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="text-base font-semibold text-slate-950">Open Salryn POS terminal</span>
+                <span className="text-base font-semibold text-slate-950">Open Salryn General Merchandise terminal</span>
                 <StatusPill tone="primary">{storedRemotePosPairing ? "Open paired terminal" : "Pair first"}</StatusPill>
               </div>
               <p className="mt-2 text-sm text-slate-600">
@@ -144,7 +144,7 @@ export function RemoteClientLandingPage({
                 </Button>
               </div>
               {clearedNotice ? (
-                <p className="text-emerald-700">Device state cleared. Open Salryn POS terminal to request access again.</p>
+                <p className="text-emerald-700">Device state cleared. Open Salryn General Merchandise terminal to request access again.</p>
               ) : null}
             </div>
 

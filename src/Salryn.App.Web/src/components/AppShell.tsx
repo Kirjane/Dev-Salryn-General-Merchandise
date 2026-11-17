@@ -113,7 +113,7 @@ export function AppShell({ session, licenseStatus, currentPage, onNavigate, onLo
       onSignOut={onLogout}
       signOutTitle="Sign out of Salryn?"
       signOutDescription="You will need to sign in again to continue."
-      footerLabel="Salryn POS"
+      footerLabel="Salryn General Merchandise · A flavor of the Salryn Kernel"
       banner={pendingBanner}
     >
       {children}

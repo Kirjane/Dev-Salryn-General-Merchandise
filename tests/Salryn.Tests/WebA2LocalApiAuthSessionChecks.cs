@@ -79,7 +79,7 @@ public static class WebA2LocalApiAuthSessionChecks
         RequireContains(webSessionApiText, "/api/auth/login", "Web app must call /api/auth/login.");
         RequireContains(webSessionApiText, "credentials: \"include\"", "Web session client must send cookies.");
         RequireContains(webAppText, "LoginPage", "Web app must include login page.");
-        RequireContains(webLoginPageText, "Sign in to Salryn POS", "Web login copy must use client-facing POS branding.");
+        RequireContains(webLoginPageText, "Sign in to Salryn General Merchandise", "Web login copy must use client-facing General Merchandise branding.");
         RequireNotContains(webLoginPageText, "local API", "Web login copy must not expose API diagnostics.");
         RequireNotContains(webLoginPageText, "WinForms login first", "Web login copy must not describe native login-first flow.");
         RequireNotContains(webLoginPageText, "Chromium shell handoff", "Web login copy must not describe native handoff.");

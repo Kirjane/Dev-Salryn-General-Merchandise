@@ -94,6 +94,7 @@ public static class Program
         UiA1RAdminTablesVisualAlignmentChecks.Run();
         UiA1RSettingsBackupAuditVisualAlignmentChecks.Run();
         J20DevelopmentLaunchModeChecks.Run();
+        GeneralMerchandiseBrandIdentityChecks.Run();
         WebA1LocalApiReactDashboardChecks.Run();
         WebA2LocalApiAuthSessionChecks.Run();
         WebA3ShellDesignSystemChecks.Run();
@@ -341,6 +342,9 @@ public static class Program
     {
         switch (checkName.ToLowerInvariant())
         {
+            case "general-merchandise-brand-identity":
+                GeneralMerchandiseBrandIdentityChecks.Run();
+                return;
             case "pos-stab-b3-production-db-writability":
                 PosStabB3ProductionDbWritabilityChecks.Run();
                 return;

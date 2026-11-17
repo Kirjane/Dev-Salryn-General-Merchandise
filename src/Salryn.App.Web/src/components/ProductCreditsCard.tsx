@@ -13,7 +13,7 @@ export function ProductCreditsCard({ variant = "card" }: ProductCreditsCardProps
   if (variant === "integrated") {
     return (
       <section className="border-t border-white/10 py-10" aria-label="About Salryn">
-        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-300">Salryn POS</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-300">Salryn General Merchandise</p>
         <h2 className="mt-3 text-2xl font-semibold text-white">A product of {company}</h2>
         <p className="mt-3 max-w-xl text-sm leading-7 text-slate-300">
           Local-first point-of-sale software for store operations. For license and product support,
@@ -30,7 +30,7 @@ export function ProductCreditsCard({ variant = "card" }: ProductCreditsCardProps
       aria-label="About Salryn"
     >
       <div className="bg-gradient-to-br from-navy-900 via-navy-800 to-blue-900 px-6 py-8 text-white">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-emerald-300">Salryn POS</p>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-emerald-300">Salryn General Merchandise</p>
         <h2 className="mt-3 text-3xl font-black tracking-[0.1em]">SALRYN</h2>
         <p className="mt-3 text-sm font-semibold text-blue-100">A product of {company}</p>
       </div>

@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
   ChevronRight,
-  Layers3,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -114,11 +113,11 @@ export function RoleAwareAppShell({
             </button>
           ) : null}
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white text-navy-900 shadow-sm">
-            {logoUrl ? <img src={logoUrl} alt="" className="h-full w-full object-contain" /> : <Layers3 aria-hidden="true" size={22} strokeWidth={2.25} />}
+            <img src={logoUrl || "/icon-192.png"} alt="" className="h-full w-full object-contain" />
           </div>
           <div className="min-w-0 leading-tight">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="block truncate text-sm font-bold">{storeName?.trim() || "Salryn POS"}</span>
+              <span className="block truncate text-sm font-bold">{storeName?.trim() || "Salryn General Merchandise"}</span>
               {resolvedPageLabel ? (
                 <span className="hidden items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[11px] font-medium text-slate-200 md:inline-flex">
                   {resolvedDomainLabel ? (

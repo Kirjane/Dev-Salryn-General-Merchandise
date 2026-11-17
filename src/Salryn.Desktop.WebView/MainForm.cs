@@ -18,7 +18,7 @@ internal sealed class MainForm : Form
         _webUrl = webUrl;
         _apiManager = apiManager;
 
-        Text = "Salryn POS";
+        Text = "Salryn General Merchandise";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1100, 720);
         ClientSize = new Size(1366, 850);
@@ -62,7 +62,7 @@ internal sealed class MainForm : Form
             MessageBox.Show(
                 this,
                 $"Failed to start the Salryn web view.\n\n{ex.Message}",
-                "Salryn POS",
+                "Salryn General Merchandise",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
 
@@ -101,7 +101,7 @@ internal sealed class MainForm : Form
             "Salryn blocked navigation to a non-local URL.\n\n" +
             "Only localhost frontend/API origins on ports 5173 and 5299 are allowed.\n\n" +
             "Blocked: " + uri,
-            "Salryn Ledger Console",
+            "Salryn General Merchandise",
             MessageBoxButtons.OK,
             MessageBoxIcon.Warning);
     }

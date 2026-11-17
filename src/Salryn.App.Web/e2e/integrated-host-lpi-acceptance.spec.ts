@@ -131,7 +131,7 @@ const LEGACY_PASS = process.env.SALRYN_QA_LEGACY_PASS ?? "Legacy123!";
 
 async function login(page: Page, username: string, pass: string) {
   await page.goto(`${HOST_URL}/`);
-  await expect(page.getByRole("heading", { name: "Sign in to Salryn POS" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Sign in to Salryn General Merchandise" })).toBeVisible({ timeout: 15000 });
   await page.locator("#login-username").fill(username);
   await page.locator("#login-password").fill(pass);
   await page.getByRole("button", { name: /Sign in/i }).click();
@@ -144,7 +144,7 @@ async function logout(page: Page) {
   if (await confirmBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
     await confirmBtn.click();
   }
-  await expect(page.getByRole("heading", { name: "Sign in to Salryn POS" })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Sign in to Salryn General Merchandise" })).toBeVisible({ timeout: 10000 });
 }
 
 test.describe.configure({ mode: "serial" });

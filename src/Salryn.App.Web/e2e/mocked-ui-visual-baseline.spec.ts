@@ -39,7 +39,7 @@ test.describe("MOCKED_UI Visual Baseline & Screen Inventory @visual", () => {
   test("01 - Startup error gate (Host API unavailable)", async ({ page }) => {
     await installMockSalrynApi(page, { startupUnavailable: true });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Salryn POS unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Salryn General Merchandise unavailable" })).toBeVisible();
     await expectBaseline(page, "01-startup-unavailable.png");
   });
 
@@ -64,7 +64,7 @@ test.describe("MOCKED_UI Visual Baseline & Screen Inventory @visual", () => {
   test("05 & 06 - Login page (idle and invalid credentials error)", async ({ page }) => {
     await installMockSalrynApi(page, { licenseReady: true, persona: "unauthenticated" });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Sign in to Salryn POS" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to Salryn General Merchandise" })).toBeVisible();
     await expectBaseline(page, "05-login-page.png");
 
     await page.getByLabel("Username").fill("owner.admin");
@@ -383,7 +383,7 @@ test.describe("MOCKED_UI Visual Baseline & Screen Inventory @visual", () => {
     await expectBaseline(page, "41-terminal-remote-landing.png");
 
     // 42: Open Terminal POS pairing screen
-    await page.getByRole("button", { name: /Open Salryn POS terminal/i }).click();
+    await page.getByRole("button", { name: /Open Salryn General Merchandise terminal/i }).click();
     await expect(page.getByRole("heading", { name: "Connect terminal to Host" })).toBeVisible();
     await expectBaseline(page, "42-terminal-remote-pos-pairing.png");
 

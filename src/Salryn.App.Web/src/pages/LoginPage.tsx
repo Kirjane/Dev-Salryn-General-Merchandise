@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Layers3, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { login } from "../api/session";
 import { Alert, Button, FormField, PasswordInput, TextInput } from "../components/ui";
 
@@ -33,10 +33,10 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
     <div className="flex min-h-screen items-center justify-center bg-navy-900 px-4">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-md bg-white text-navy-900 shadow-lg">
-            <Layers3 aria-hidden="true" size={26} />
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center overflow-hidden rounded-md bg-white text-navy-900 shadow-lg">
+            <img src="/icon-192.png" alt="" className="h-full w-full object-contain" />
           </div>
-          <p className="text-sm font-bold text-white">Salryn POS</p>
+          <p className="text-sm font-bold text-white">Salryn General Merchandise</p>
           <p className="mt-1 text-xs text-slate-400">Store operator sign in</p>
         </div>
 
@@ -44,7 +44,8 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
           <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-md bg-blue-50 text-blue-700">
             <LockKeyhole aria-hidden="true" size={19} />
           </div>
-          <h1 className="text-xl font-bold text-slate-950">Sign in to Salryn POS</h1>
+          <h1 className="text-xl font-bold text-slate-950">Sign in to Salryn General Merchandise</h1>
+          <p className="mt-1 text-xs font-medium text-emerald-700">A flavor of the Salryn Kernel</p>
           <p className="mt-2 text-sm text-slate-500">Use your store operator account to continue.</p>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>

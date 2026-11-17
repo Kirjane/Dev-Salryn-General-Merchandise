@@ -110,7 +110,7 @@ export function BootstrapSetupPage({ status, onCompleted }: BootstrapSetupPagePr
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-md bg-white text-navy-900 shadow-lg">
             <Layers3 aria-hidden="true" size={26} />
           </div>
-          <p className="text-sm font-bold text-white">Salryn POS</p>
+          <p className="text-sm font-bold text-white">Salryn General Merchandise</p>
           <p className="mt-1 text-xs text-slate-400">Store setup</p>
         </div>
 

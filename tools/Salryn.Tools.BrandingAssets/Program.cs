@@ -34,8 +34,8 @@ if (!string.IsNullOrWhiteSpace(sourceBannerFilled))
     CopyIfPresent(sourceBannerFilled, Path.Combine(brandingDir, "salryn-banner-filled.png"));
 }
 
-int[] pngSizes = [16, 32, 48, 64, 128, 192, 256, 512, 1024];
-int[] icoSizes = [16, 32, 48, 64, 128, 256];
+int[] pngSizes = [16, 24, 32, 48, 64, 128, 192, 256, 512, 1024];
+int[] icoSizes = [16, 24, 32, 48, 64, 128, 256];
 
 foreach (int size in pngSizes)
 {
@@ -44,6 +44,13 @@ foreach (int size in pngSizes)
 
 string icoPath = Path.Combine(brandingDir, "salryn-icon.ico");
 SaveMultiSizeIcon(sourceIcon, icoPath, icoSizes);
+VerifyIconDirectory(icoPath, icoSizes);
+
+if (!string.IsNullOrWhiteSpace(sourceBannerClear))
+{
+    SaveAspectFitBitmap(sourceBannerClear, Path.Combine(brandingDir, "salryn-wizard-large.bmp"), 164, 314, 12);
+}
+SaveAspectFitBitmap(sourceIcon, Path.Combine(brandingDir, "salryn-wizard-small.bmp"), 55, 55, 4);
 
 File.Copy(icoPath, Path.Combine(publicDir, "favicon.ico"), overwrite: true);
 ResizePng(sourceIcon, Path.Combine(publicDir, "favicon-16x16.png"), 16);
@@ -144,4 +151,44 @@ static void SaveMultiSizeIcon(string sourcePath, string destPath, int[] sizes)
     {
         writer.Write(data);
     }
+}
+
+static void SaveAspectFitBitmap(string sourcePath, string destPath, int width, int height, int padding)
+{
+    using Bitmap source = new(sourcePath);
+    using Bitmap target = new(width, height, PixelFormat.Format24bppRgb);
+    using Graphics graphics = Graphics.FromImage(target);
+    graphics.CompositingQuality = CompositingQuality.HighQuality;
+    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+    graphics.SmoothingMode = SmoothingMode.HighQuality;
+    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+    graphics.Clear(Color.White);
+
+    double scale = Math.Min((width - (padding * 2d)) / source.Width, (height - (padding * 2d)) / source.Height);
+    int renderedWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
+    int renderedHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
+    int x = (width - renderedWidth) / 2;
+    int y = (height - renderedHeight) / 2;
+    graphics.DrawImage(source, x, y, renderedWidth, renderedHeight);
+    target.Save(destPath, ImageFormat.Bmp);
+}
+
+static void VerifyIconDirectory(string iconPath, int[] expectedSizes)
+{
+    using FileStream input = File.OpenRead(iconPath);
+    using BinaryReader reader = new(input);
+    if (reader.ReadUInt16() != 0 || reader.ReadUInt16() != 1) throw new InvalidDataException("Generated ICO header is invalid.");
+    int count = reader.ReadUInt16();
+    if (count != expectedSizes.Length) throw new InvalidDataException("Generated ICO frame count is invalid.");
+    int[] actualSizes = new int[count];
+    for (int i = 0; i < count; i++)
+    {
+        int width = reader.ReadByte();
+        int height = reader.ReadByte();
+        actualSizes[i] = width == 0 ? 256 : width;
+        int normalizedHeight = height == 0 ? 256 : height;
+        if (actualSizes[i] != normalizedHeight) throw new InvalidDataException("Generated ICO contains a non-square frame.");
+        reader.ReadBytes(14);
+    }
+    if (!actualSizes.SequenceEqual(expectedSizes)) throw new InvalidDataException("Generated ICO frame sizes do not match the approved size set.");
 }
