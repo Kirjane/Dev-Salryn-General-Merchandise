@@ -61,6 +61,8 @@ UsePreviousAppDir=yes
 OutputDir={#SetupOutputDir}
 OutputBaseFilename=Salryn-General-Merchandise-BetaRC1-Setup
 SetupIconFile={#MyAppIcon}
+WizardImageFile=..\assets\branding\salryn-wizard-large.bmp
+WizardSmallImageFile=..\assets\branding\salryn-wizard-small.bmp
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 
