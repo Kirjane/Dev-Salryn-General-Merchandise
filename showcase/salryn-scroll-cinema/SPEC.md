@@ -264,3 +264,8 @@ Do not skip M01 purity/geometry math tests to jump to visually impressive but un
 - [ ] Independent exact-SHA review and owner signoff.
 
 **Issue is the authoritative standalone scope.** Any future website issue must link to this without replacing it. **Status until evidence exists: `SPEC_ISSUED / EXPERIMENT_BRANCH / NOT_RELEASE_READY`.**
+
+
+### QA refinement / narrow branch-only CI exception
+
+The isolated experiment may have **one dedicated GitHub Actions qualification workflow** at `.github/workflows/salryn-cinema-standalone.yml`, in this branch only. It is restricted to this branch and the showcase subtree, uses read-only repository permissions, runs standalone npm tests, a no-production-network static scanner, and the static build, and uploads an artifact **without deployment**. This is the only permitted change outside the `showcase/salryn-scroll-cinema/` subtree, besides the already frozen production code.

@@ -1,0 +1,43 @@
+name: Salryn Standalone Cinema — isolated build and math tests
+
+on:
+  push:
+    branches:
+      - experiment/salryn-scroll-cinema-standalone-r2
+    paths:
+      - 'showcase/salryn-scroll-cinema/**'
+      - '.github/workflows/salryn-cinema-standalone.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-cinema:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: showcase/salryn-scroll-cinema
+    steps:
+      - name: Check out isolated experiment
+        uses: actions/checkout@v4
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: showcase/salryn-scroll-cinema/package-lock.json
+      - name: Reproducible dependencies
+        run: npm ci
+      - name: Mathematical director tests
+        run: npm test
+      - name: No production API imports or network calls
+        run: node scripts/check-isolation.mjs
+      - name: TypeScript and static production bundle
+        run: npm run build
+      - name: Upload standalone static artifact (not deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-standalone-cinema-static
+          path: showcase/salryn-scroll-cinema/dist/
+          if-no-files-found: error
