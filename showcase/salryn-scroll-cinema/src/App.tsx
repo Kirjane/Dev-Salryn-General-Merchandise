@@ -39,15 +39,15 @@ function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
     const open = screen === "shift-open";
     return <><div className="ui-heading"><div><small>Cashier / 01</small><h2>POS Checkout</h2></div><Pill kind={open ? "good" : "warn"}>{open ? "Shift open" : "Shift required"}</Pill></div>
       <div className={"ui-banner " + (open ? "ui-banner-green" : "ui-banner-amber")}><strong>{open ? "Cashier shift is open" : "Cashier workstation locked"}</strong><span>{open ? "Checkout is ready for sales." : "Open a shift before adding products."}</span></div>
-      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div data-cinema-target="shift-cash" className="ui-input">{open ? money(caseData.openingCents) : revealAt("500.00", clamp01((local - 0.26) / 0.48)) || "0.00"}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span data-cinema-target="shift-open" className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
+      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div data-cinema-target="shift-cash" className="ui-input">{open ? money(caseData.openingCents) : revealAt("500.00", clamp01((local - 0.38) / 0.26)) || "0.00"}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span data-cinema-target="shift-open" className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
       <div className="ui-card ui-empty">Product scan and cart become available after opening a shift.</div></>;
   }
   if (screen.startsWith("checkout-")) {
     const searched = screen !== "checkout-search";
     const enteringBarcode = screen === "checkout-search" && actId === "scan";
-    const barcodeText = enteringBarcode ? revealAt("NGM-1024", clamp01((local - 0.15) / 0.67)) : "";
+    const barcodeText = enteringBarcode ? revealAt("NGM-1024", clamp01((local - 0.48) / 0.30)) : "";
     const tenderText = screen === "checkout-tender"
-      ? revealAt("200.00", clamp01((local - 0.19) / 0.54))
+      ? revealAt("200.00", clamp01((local - 0.48) / 0.30))
       : money(caseData.tenderCents);
     const tender = ["checkout-tender", "checkout-review", "checkout-done"].includes(screen);
     const reviewing = screen === "checkout-review";
@@ -175,8 +175,15 @@ export default function App() {
     });
   }, [shot.id, shot.screen]);
   return <main className="experience">
-    <div className="site-header"><div className="header-brand"><span className="brand-glyph">S</span><strong>SALRYN</strong><span className="header-divider" />A Kirjane product film</div><a href="#documentary">Skip to accessible overview <span aria-hidden="true">↗</span></a></div>
-    <section id="cinema" className="film-scroll cinema-r3" ref={ref} style={{height:String(ACTS.length * 98) + "svh"}}>
+    <div className="site-header"><div className="header-brand"><span className="brand-glyph">S</span><strong>SALRYN</strong><span className="header-divider" />A Kirjane product film</div><nav aria-label="Film navigation"><a href="#documentary">Skip film <span aria-hidden="true">↗</span></a><a href="#demo-inquiry">Demo inquiry <span aria-hidden="true">↗</span></a></nav></div>
+    {reduced ? <section id="cinema" className="cinema-reduced" aria-labelledby="reduced-film-title">
+      <div className="cinema-reduced-inner"><span className="cinema-chapter">SALRYN / REDUCED MOTION EXPERIENCE</span>
+        <h1 id="reduced-film-title">From the first shift to the final report.</h1>
+        <p>See the complete store-day sequence as a readable documentary instead of a moving 23-shot screen film.</p>
+        <a href="#documentary">Read the full walkthrough ↓</a>
+        <a href="#demo-inquiry">Skip to demo inquiry ↗</a>
+      </div>
+    </section> : <section id="cinema" className="film-scroll cinema-r3" ref={ref} style={{height:String(ACTS.length * 72) + "svh"}}>
       <div className={"film-sticky cinema-sticky" + (shot.screen === "none" ? " cinema-sticky-opening" : "")}>
         <div className="cinema-immersive-art" aria-hidden="true">
           {shot.screen === "none" ?
@@ -220,7 +227,7 @@ export default function App() {
           <div className="film-meta"><span>{String(current.index + 1).padStart(2, "0")} / {String(ACTS.length).padStart(2, "0")} SHOTS</span><span>{String(Math.round(chaptersProgress)).padStart(2, "0")} · {String(Math.round(progress * 100)).padStart(2, "0")}%</span></div>
         </div>
       </div>
-    </section>
+    </section>}
     <section className="documentary" id="documentary" aria-labelledby="documentary-title">
       <div className="doc-inner"><span className="doc-eyebrow">THE SYSTEM BEHIND THE STORY</span><h2 id="documentary-title">From the first shift to the final report.</h2>
         <p>Salryn General Merchandise connects point-of-sale checkout, sales and receipt history, product catalog management, inventory movement, owner reporting, and audit visibility in one local-first operator system. This demonstration follows a completely fictional cashier shift.</p>
