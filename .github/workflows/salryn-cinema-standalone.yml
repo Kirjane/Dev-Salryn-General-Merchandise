@@ -49,6 +49,16 @@ jobs:
           python scripts/capture_preview.py
       - name: Verify cursor hits true UI controls and tall-window framing
         run: python scripts/qa_precision.py
+      - name: Verify seekable pointer click animation and opt-in Web Audio
+        run: python scripts/qa_feedback.py
+      - name: Upload R5 tactile feedback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-cinema-r5-click-feedback
+          path: showcase/salryn-scroll-cinema/artifacts/feedback-qa/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload R4 precision evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -295,7 +295,14 @@ export default function App() {
             <button type="button" className="cinema-sound-toggle" data-cinema-sound-toggle
               aria-label={soundUnsupported ? "Audio unavailable in this browser" : soundOn ? "Mute cinematic click sounds" : "Enable cinematic click sounds"}
               aria-pressed={soundOn} onClick={enableOrMuteSound} disabled={soundUnsupported}>
-              <span className="cinema-sound-icon" aria-hidden="true">{soundOn ? "◖))" : "◖×"}</span>
+              <span className="cinema-sound-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+                  strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 9v6h4l5 4V5L8 9H4Z"/>
+                  {soundOn ? <><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.6 6.6a8 8 0 0 1 0 10.8"/></> :
+                    <path d="m17 10 4 4m0-4-4 4"/>}
+                </svg>
+              </span>
               <span>{soundUnsupported ? "AUDIO UNAVAILABLE" : soundOn ? "SOUND ON" : "ENABLE SOUND"}</span>
             </button>
           </div>
