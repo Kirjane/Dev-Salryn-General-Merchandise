@@ -101,11 +101,16 @@ def main():
               return Reflect.construct(target,args);
             }
           });
-          const orig=AudioScheduledSourceNode.prototype.start;
-          AudioScheduledSourceNode.prototype.start=function(...args){
-            window.__cinemaAudioProbe.starts++;
-            return orig.apply(this,args);
-          };
+          // Chromium exposes each concrete source's own start() method.
+          // Patching only AudioScheduledSourceNode misses BufferSourceNode.
+          for(const ctor of [window.AudioBufferSourceNode,window.OscillatorNode]){
+            if(!ctor)continue;
+            const orig=ctor.prototype.start;
+            ctor.prototype.start=function(...args){
+              window.__cinemaAudioProbe.starts++;
+              return orig.apply(this,args);
+            };
+          }
         })()""")
         page.goto(BASE,wait_until="networkidle",timeout=30000)
         before=page.evaluate("window.__cinemaAudioProbe")
