@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
 import { clamp01, fictionalLedger } from "./director/math.mjs";
 import { revealAt } from "./director/camera.mjs";
@@ -15,7 +15,7 @@ const nav = [
 
 type ScreenProps = { screen: string; local?: number; actId?: string };
 type FilmPointer = { x:number; y:number; pulse:number; visible:boolean; targetId:string|null; kind:string };
-type WindowProps = ScreenProps & { pointer: FilmPointer };
+type WindowProps = ScreenProps;
 
 function Pill({ children, kind = "normal" }: { children: string; kind?: "normal" | "good" | "warn" }) {
   return <span className={"ui-pill ui-pill-" + kind}>{children}</span>;
@@ -99,7 +99,7 @@ function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
   return <div className="ui-empty">Visual scene not available</div>;
 }
 
-function SalrynWindow({ screen, pointer, local = 1, actId = "" }: WindowProps) {
+const SalrynWindow = memo(function SalrynWindow({ screen, local = 1, actId = "" }: WindowProps) {
   const selected = screen === "inventory" || screen === "stockin" || screen === "adjust" ? "Stock Movements"
     : screen === "reports" ? "Reports" : screen === "audit" ? "Audit" : screen === "history" || screen === "receipt" ? "Sales & Receipts"
     : screen === "backup" ? "Backup & Restore" : screen === "dashboard" ? "Dashboard" : "POS Checkout";
@@ -107,11 +107,15 @@ function SalrynWindow({ screen, pointer, local = 1, actId = "" }: WindowProps) {
     <div className="ui-header"><div className="ui-brand"><span className="ui-brandmark">S</span><div><strong>Northline General Merchandise</strong><small><span className="ui-status-dot" /> Salryn POS · Local host</small></div></div><div className="ui-account">AC <span>Alex Cruz · Cashier</span></div></div>
     <div className="ui-body"><aside className="ui-sidebar">{nav.map((group) => <div key={group[0]} className="ui-nav-group"><small>{group[0]}</small>{group.slice(1).map((label) => <div data-cinema-target={label==="POS Checkout" ? "nav-pos" : label==="Stock Movements" ? "nav-stock" : label==="Reports" ? "nav-reports" : label==="Audit" ? "nav-audit" : undefined} className={"ui-nav-item" + (label === selected ? " active" : "")} key={label}><span className="ui-nav-icon">▣</span>{label}</div>)}</div>)}</aside>
       <main className="ui-workspace"><WorkspaceScreen screen={screen} local={local} actId={actId} /></main></div>
-    {pointer.visible ? <div data-cinema-pointer={pointer.targetId ?? ""} data-cinema-action={pointer.kind}
-      className="film-fake-cursor" style={{left:pointer.x+"%",top:pointer.y+"%",opacity: pointer.visible ? 1 : 0}} aria-hidden="true">
-      <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.66 + pointer.pulse * 1.25) + ")"}} />
-      <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
-    </div> : null}
+  </div>;
+});
+
+function SyntheticCursor({ pointer }: { pointer: FilmPointer }) {
+  if (!pointer.visible) return null;
+  return <div data-cinema-pointer={pointer.targetId ?? ""} data-cinema-action={pointer.kind}
+    className="film-fake-cursor" style={{left:pointer.x+"%",top:pointer.y+"%"}} aria-hidden="true">
+    <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.66 + pointer.pulse * 1.25) + ")"}} />
+    <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
   </div>;
 }
 
@@ -152,6 +156,10 @@ export default function App() {
   }, []);
   const state = directorAt(progress, viewport, ACTS, measured, reduced);
   const { beat: current, shot, next: nextShot, pointer, camera } = state;
+  // Heavy operator UI changes only on semantic shots and genuine typed states.
+  // The separately rendered cursor can update every frame without rebuilding
+  // the entire source-inspired interface tree.
+  const screenLocal = ["shift-gate","scan","tender"].includes(shot.id) ? current.local : 1;
   const textAppearance = state.caption;
   const chaptersProgress = current.index + current.local;
   const chapters = [...new Set(ACTS.map((x) => x.step))];
@@ -197,11 +205,12 @@ export default function App() {
                 transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
               }}>
               <div className="cinema-ui-layer" data-cinema-current style={{opacity:nextShot?.screen !== shot.screen ? 1-state.blend : 1}}>
-                <SalrynWindow screen={shot.screen} pointer={pointer} local={current.local} actId={shot.id} />
+                <SalrynWindow screen={shot.screen} local={screenLocal} actId={shot.id} />
+                <SyntheticCursor pointer={pointer} />
               </div>
               {nextShot && nextShot.screen !== shot.screen && nextShot.screen !== "none" && state.blend > 0 ?
                 <div className="cinema-ui-layer" style={{opacity:state.blend}}>
-                  <SalrynWindow screen={nextShot.screen} pointer={{ x:50,y:50,pulse:0,visible:false,targetId:null,kind:"HOLD" }} local={0} actId={nextShot.id} />
+                  <SalrynWindow screen={nextShot.screen} local={0} actId={nextShot.id} />
                 </div>
               : null}
             </div>}
