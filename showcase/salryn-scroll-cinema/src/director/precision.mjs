@@ -2,6 +2,7 @@
 // Coordinates come from rendered [data-cinema-target] DOM bounds in the
 // 920 x 555 Salryn artboard. No guessed cursor click percentages.
 import { clamp01, smootherstep, cursorBetween, locateBeat } from "./math.mjs";
+import { tactileAt } from "./feedback.mjs";
 import { cameraForViewport, SCREEN_SUBJECTS, ARTBOARD } from "./camera.mjs";
 
 export const ACTIONS = Object.freeze({
@@ -41,7 +42,7 @@ export function targetCenter(target) {
 
 export function pointerAt(shot, local, measured, reduced = false) {
   const action = ACTIONS[shot.id] || {kind:"HOLD"};
-  const hidden = Object.freeze({kind:action.kind, visible:false, x:50, y:50, pulse:0, targetId:null});
+  const hidden = Object.freeze({kind:action.kind, visible:false, x:50, y:50, pulse:0, targetId:null, ...tactileAt(0,action.kind,false)});
   if (reduced || action.kind==="HOLD") return hidden;
   const targets = measured?.[shot.screen] ?? {};
   const destination = targetCenter(targets[action.target]);
@@ -66,7 +67,7 @@ export function pointerAt(shot, local, measured, reduced = false) {
   const x = clamp01((p-PRIMARY_CLICK_PHASE)/.14);
   const pulse = visible && canClick ? 4*smootherstep(x)*(1-smootherstep(x)) : 0;
   return Object.freeze({kind:action.kind, visible, x:xy[0],y:xy[1],
-    pulse, targetId:action.target});
+    pulse, targetId:action.target, ...tactileAt(p,action.kind,visible)});
 }
 
 export function cameraPoseAt(index, local, film, viewport, reduced = false) {

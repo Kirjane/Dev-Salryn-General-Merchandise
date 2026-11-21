@@ -3,6 +3,8 @@ import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
 import { clamp01, fictionalLedger } from "./director/math.mjs";
 import { revealAt } from "./director/camera.mjs";
 import { directorAt, normalizeDomTarget, pointOnScreen } from "./director/precision.mjs";
+import { shouldSoundClick } from "./director/feedback.mjs";
+import { playCinematicClick } from "./audio/click";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
@@ -14,7 +16,7 @@ const nav = [
 ];
 
 type ScreenProps = { screen: string; local?: number; actId?: string };
-type FilmPointer = { x:number; y:number; pulse:number; visible:boolean; targetId:string|null; kind:string };
+type FilmPointer = { x:number; y:number; pulse:number; visible:boolean; targetId:string|null; kind:string; press:number; ripple:number; ringOpacity:number; glint:number };
 type WindowProps = ScreenProps;
 
 function Pill({ children, kind = "normal" }: { children: string; kind?: "normal" | "good" | "warn" }) {
@@ -116,12 +118,25 @@ function SyntheticCursor({ pointer, camera }: { pointer: FilmPointer; camera: { 
   return <div data-cinema-pointer={pointer.targetId ?? ""} data-cinema-action={pointer.kind}
     className="film-fake-cursor" style={{left:projected.x+"px",top:projected.y+"px"}} aria-hidden="true">
     <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.85 + pointer.pulse * 0.4) + ")"}} />
-    <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
+    <span className="cinema-click-ring" data-cinema-ripple={pointer.ripple.toFixed(3)} style={{
+      opacity:pointer.ringOpacity,
+      transform:"translate(-50%, -50%) scale(" + (0.28 + pointer.ripple * 1.48) + ")"
+    }} />
+    <span className="cinema-click-impact" style={{opacity:pointer.glint,transform:"translate(-50%, -50%) scale(" + (0.8 + pointer.ripple * 1.1) + ")"}} />
+    <svg data-cinema-press={pointer.press.toFixed(3)} className="cinema-cursor-arrow" width="26" height="31" viewBox="0 0 26 31"
+      style={{transform:"scale(" + (1 - pointer.press * .17) + ") translate(" + (pointer.press * 1.2) + "px," + (pointer.press * 1.2) + "px)"}}>
+      <path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/>
+    </svg>
   </div>;
 }
 
 export default function App() {
   const ref = useRef<HTMLElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const lastAudioFrameRef = useRef<{shotId:string; local:number; kind:string; visible:boolean; targetId:string|null} | null>(null);
+  const soundedShotIdsRef = useRef<Set<string>>(new Set());
+  const [soundOn, setSoundOn] = useState(false);
+  const [soundUnsupported, setSoundUnsupported] = useState(false);
   const [progress, setProgress] = useState(0);
   const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
@@ -157,6 +172,51 @@ export default function App() {
   }, []);
   const state = directorAt(progress, viewport, ACTS, measured, reduced);
   const { beat: current, shot, next: nextShot, pointer, camera } = state;
+  // Do not synthesize browser audio until this button was explicitly pressed.
+  // Playback is a side effect of a small *forward* crossing of a real click.
+  const enableOrMuteSound = () => {
+    lastAudioFrameRef.current = {shotId:shot.id,local:current.local,kind:pointer.kind,
+      visible:pointer.visible,targetId:pointer.targetId};
+    if (soundOn) {
+      setSoundOn(false);
+      void audioContextRef.current?.suspend().catch(() => {});
+      return;
+    }
+    const ctor = window.AudioContext ||
+      (window as Window & {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+    if (!ctor) { setSoundUnsupported(true); return; }
+    try {
+      const context = audioContextRef.current ?? new ctor();
+      audioContextRef.current = context;
+      // resume() runs synchronously inside a genuine user activation.
+      void context.resume().then(() => {
+        setSoundUnsupported(false);
+        setSoundOn(true);
+      }).catch(() => { setSoundOn(false); setSoundUnsupported(true); });
+    } catch {
+      setSoundOn(false);
+      setSoundUnsupported(true);
+    }
+  };
+  useEffect(() => {
+    const frame = {shotId:shot.id,local:current.local,kind:pointer.kind,
+      visible:pointer.visible,targetId:pointer.targetId};
+    const previous = lastAudioFrameRef.current;
+    lastAudioFrameRef.current = frame;
+    if (shouldSoundClick(previous, frame, {
+      enabled:soundOn, reduced, pageVisible:!document.hidden,
+      heard:soundedShotIdsRef.current.has(shot.id)
+    }) && audioContextRef.current?.state === "running") {
+      soundedShotIdsRef.current.add(shot.id);
+      try { playCinematicClick(audioContextRef.current); } catch { /* cosmetic cue only */ }
+    }
+  }, [soundOn,reduced,shot.id,current.local,pointer.kind,pointer.visible,pointer.targetId]);
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) lastAudioFrameRef.current=null; };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, []);
+  useEffect(() => () => { void audioContextRef.current?.close().catch(() => {}); }, []);
   // Heavy operator UI changes only on semantic shots and genuine typed states.
   // The separately rendered cursor can update every frame without rebuilding
   // the entire source-inspired interface tree.
@@ -230,7 +290,15 @@ export default function App() {
         <div className="cinema-horizon" aria-hidden="true"><span /></div>
         <div className="cinema-topline" aria-hidden="true">
           <span className="cinema-label">SALRYN / AN OPERATIONAL STORY</span>
-          <span className="cinema-topline-right">A KIRJANE PRODUCT <span className="cinema-dot" /> DEMONSTRATION</span>
+          <div className="cinema-topline-actions">
+            <span className="cinema-topline-right">A KIRJANE PRODUCT <span className="cinema-dot" /> DEMONSTRATION</span>
+            <button type="button" className="cinema-sound-toggle" data-cinema-sound-toggle
+              aria-label={soundUnsupported ? "Audio unavailable in this browser" : soundOn ? "Mute cinematic click sounds" : "Enable cinematic click sounds"}
+              aria-pressed={soundOn} onClick={enableOrMuteSound} disabled={soundUnsupported}>
+              <span className="cinema-sound-icon" aria-hidden="true">{soundOn ? "◖))" : "◖×"}</span>
+              <span>{soundUnsupported ? "AUDIO UNAVAILABLE" : soundOn ? "SOUND ON" : "ENABLE SOUND"}</span>
+            </button>
+          </div>
         </div>
         <div className="cinema-narrative" style={{ opacity:textAppearance, transform:"translate3d(0," + (7*(1-textAppearance)) + "px,0)" }}>
           <span className="cinema-chapter"><span className="cinema-chapter-rule" />{shot.step}</span>
