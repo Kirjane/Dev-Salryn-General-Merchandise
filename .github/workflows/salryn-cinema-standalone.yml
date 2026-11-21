@@ -1,0 +1,83 @@
+name: Salryn Standalone Cinema — isolated build and math tests
+
+on:
+  push:
+    branches:
+      - experiment/salryn-scroll-cinema-standalone-r2
+    paths:
+      - 'showcase/salryn-scroll-cinema/**'
+      - '.github/workflows/salryn-cinema-standalone.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-cinema:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: showcase/salryn-scroll-cinema
+    steps:
+      - name: Check out isolated experiment
+        uses: actions/checkout@v4
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: showcase/salryn-scroll-cinema/package-lock.json
+      - name: Reproducible dependencies
+        run: npm ci
+      - name: Mathematical director tests
+        run: npm test
+      - name: No production API imports or network calls
+        run: node scripts/check-isolation.mjs
+      - name: TypeScript and static production bundle
+        run: npm run build
+      - name: Set up Python for real Chromium QA
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated Playwright Chromium
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Render desktop and mobile cinematic frames
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 5175 > /tmp/salryn-cinema-preview.log 2>&1 &
+          python scripts/capture_preview.py
+      - name: Verify cursor hits true UI controls and tall-window framing
+        run: python scripts/qa_precision.py
+      - name: Verify seekable pointer click animation and opt-in Web Audio
+        run: python scripts/qa_feedback.py
+      - name: Upload R5 tactile feedback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-cinema-r5-click-feedback
+          path: showcase/salryn-scroll-cinema/artifacts/feedback-qa/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload R4 precision evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-cinema-r4-precision
+          path: showcase/salryn-scroll-cinema/artifacts/precision-qa/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload real browser visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-cinema-fullscreen-browser-captures
+          path: showcase/salryn-scroll-cinema/artifacts/visual-qa/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload standalone static artifact (not deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-standalone-cinema-static
+          path: showcase/salryn-scroll-cinema/dist/
+          if-no-files-found: error
