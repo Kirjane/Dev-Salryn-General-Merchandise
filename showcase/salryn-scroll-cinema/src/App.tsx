@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
-import { clamp01, smootherstep, locateBeat, cursorBetween, fictionalLedger } from "./director/math.mjs";
-import { cameraForViewport, storyFocus, transitionMix, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
+import { clamp01, fictionalLedger } from "./director/math.mjs";
+import { revealAt } from "./director/camera.mjs";
+import { directorAt, normalizeDomTarget, ACTIONS } from "./director/precision.mjs";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
+const receiptId = "NGM-FICTIONAL-0001";
 const nav = [
   ["Cashier", "POS Checkout", "Sales & Receipts"],
   ["Manager", "Dashboard", "Reports", "Product Catalog", "Stock Movements"],
@@ -12,31 +14,32 @@ const nav = [
 ];
 
 type ScreenProps = { screen: string; local?: number; actId?: string };
-type WindowProps = ScreenProps & { cursor: number[]; pulse: number };
+type FilmPointer = { x:number; y:number; pulse:number; visible:boolean; targetId:string|null; kind:string };
+type WindowProps = ScreenProps & { pointer: FilmPointer };
 
 function Pill({ children, kind = "normal" }: { children: string; kind?: "normal" | "good" | "warn" }) {
   return <span className={"ui-pill ui-pill-" + kind}>{children}</span>;
 }
 
-function Tile({ name, value, note }: { name: string; value: string; note: string }) {
-  return <div className="ui-tile"><span>{name}</span><strong>{value}</strong><small>{note}</small></div>;
+function Tile({ name, value, note, target }: { name: string; value: string; note: string; target?:string }) {
+  return <div data-cinema-target={target} className="ui-tile"><span>{name}</span><strong>{value}</strong><small>{note}</small></div>;
 }
 
-function Tr({ cols, strong = false }: { cols: string[]; strong?: boolean }) {
-  return <div className={"ui-table-row" + (strong ? " ui-table-strong" : "")}>{cols.map((x, i) => <span key={i}>{x}</span>)}</div>;
+function Tr({ cols, strong = false, target }: { cols: string[]; strong?: boolean; target?:string }) {
+  return <div data-cinema-target={target} className={"ui-table-row" + (strong ? " ui-table-strong" : "")}>{cols.map((x, i) => <span key={i}>{x}</span>)}</div>;
 }
 
 function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
   if (screen === "dashboard") {
     return <><div className="ui-heading"><div><small>Manager / Store Overview</small><h2>Dashboard</h2></div><Pill kind="good">Ready · Local host</Pill></div>
-      <div className="ui-tiles"><Tile name="Today's Sales" value={money(caseData.saleCents)} note="1 completed sale" /><Tile name="Transactions" value="01" note="Store day" /><Tile name="Active Products" value="128" note="Fictional catalog" /><Tile name="Low Stock" value="03" note="Attention required" /></div>
+      <div className="ui-tiles"><Tile name="Today's Sales" value={money(caseData.saleCents)} note="1 completed sale" target="dashboard-sales" /><Tile name="Transactions" value="01" note="Store day" /><Tile name="Active Products" value="128" note="Fictional catalog" /><Tile name="Low Stock" value="03" note="Attention required" /></div>
       <div className="ui-grid-two"><div className="ui-card"><h3>Store operations</h3><div className="ui-action">Open Sales & Receipts</div><div className="ui-action muted">Open Stock Movements</div><div className="ui-action muted">View Reports</div></div><div className="ui-card"><h3>Product activity</h3><div className="ui-fauxbar"><i style={{width:"76%"}} /></div><div className="ui-fauxbar"><i style={{width:"53%"}} /></div><div className="ui-fauxbar"><i style={{width:"89%"}} /></div><p>Stock movements and sales activity in one operator workspace.</p></div></div></>;
   }
   if (screen === "shift" || screen === "shift-open") {
     const open = screen === "shift-open";
     return <><div className="ui-heading"><div><small>Cashier / 01</small><h2>POS Checkout</h2></div><Pill kind={open ? "good" : "warn"}>{open ? "Shift open" : "Shift required"}</Pill></div>
       <div className={"ui-banner " + (open ? "ui-banner-green" : "ui-banner-amber")}><strong>{open ? "Cashier shift is open" : "Cashier workstation locked"}</strong><span>{open ? "Checkout is ready for sales." : "Open a shift before adding products."}</span></div>
-      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div className="ui-input">{open ? money(caseData.openingCents) : revealAt("500.00", clamp01((local - 0.26) / 0.48)) || "0.00"}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
+      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div data-cinema-target="shift-cash" className="ui-input">{open ? money(caseData.openingCents) : revealAt("500.00", clamp01((local - 0.26) / 0.48)) || "0.00"}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span data-cinema-target="shift-open" className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
       <div className="ui-card ui-empty">Product scan and cart become available after opening a shift.</div></>;
   }
   if (screen.startsWith("checkout-")) {
@@ -50,26 +53,26 @@ function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
     const reviewing = screen === "checkout-review";
     const done = screen === "checkout-done";
     return <><div className="ui-heading"><div><small>Cashier / Point of Sale</small><h2>POS Checkout</h2></div><Pill kind="good">Shift open</Pill></div>
-      <div className="ui-pos-grid"><div className="ui-card"><h3>Scan / search</h3><div className={"ui-input " + (searched ? "ui-input-active" : "")}>{searched ? "NGM-1024  ·  Notebook A5" : barcodeText || "Scan barcode or search product name..."}</div>
+      <div className="ui-pos-grid"><div className="ui-card"><h3>Scan / search</h3><div data-cinema-target="checkout-barcode" className={"ui-input " + (searched ? "ui-input-active" : "")}>{searched ? "NGM-1024  ·  Notebook A5" : barcodeText || "Scan barcode or search product name..."}</div>
         <div className="ui-subtitle">Available product</div><div className="ui-product"><span className="ui-product-art">A5</span><div><strong>Notebook A5</strong><small>NGM-1024 · Stationery · 30 in stock</small></div><span>{money(8500)}</span></div>
-        <div className="ui-subtitle">Cart</div>{searched ? <Tr cols={["Notebook A5", "2 × ₱85.00", "₱170.00"]} strong /> : <div className="ui-empty">Scan or search to begin a sale</div>}
+        <div className="ui-subtitle">Cart</div>{searched ? <Tr cols={["Notebook A5", "2 × ₱85.00", "₱170.00"]} target="checkout-cart" strong /> : <div className="ui-empty">Scan or search to begin a sale</div>}
         <div className="ui-quiet">Keyboard-wedge scanner supported in real Salryn.</div></div>
       <div className="ui-card"><h3>Sale summary</h3><div className="ui-summary-row"><span>Items</span><strong>{searched ? "2" : "0"}</strong></div><div className="ui-summary-row"><span>Subtotal</span><strong>{money(searched ? caseData.saleCents : 0)}</strong></div>
       <div className="ui-total"><span>Amount due</span><strong>{money(searched ? caseData.saleCents : 0)}</strong></div>
-      <label className="ui-subtitle">Cash received</label><div className={"ui-input " + (tender ? "ui-input-active" : "")}>{tender ? tenderText || "0.00" : "0.00"}</div>
-      <div className="ui-summary-row"><span>Change</span><strong>{money(tender ? caseData.changeCents : 0)}</strong></div>
-      <span className={"ui-action " + (done ? "ui-action-good" : "")}>{done ? "Sale Completed ✓" : reviewing ? "Confirm Checkout" : "Review Checkout"}</span>
-      {done ? <div className="ui-receipt-note">Receipt saved · NGM-FICTIONAL-0001</div> : null}</div></div></>;
+      <label className="ui-subtitle">Cash received</label><div data-cinema-target="checkout-cash" className={"ui-input " + (tender ? "ui-input-active" : "")}>{tender ? tenderText || "0.00" : "0.00"}</div>
+      <div className="ui-summary-row"><span>Change</span><strong>{money(tender && (screen !== "checkout-tender" || local >= 0.86) ? caseData.changeCents : 0)}</strong></div>
+      <span data-cinema-target="checkout-confirm" className={"ui-action " + (done ? "ui-action-good" : "")}>{done ? "Sale Completed ✓" : reviewing ? "Confirm Checkout" : "Review Checkout"}</span>
+      {done ? <div className="ui-receipt-note">Receipt saved · {receiptId}</div> : null}</div></div></>;
   }
   if (screen === "receipt") {
     return <><div className="ui-heading"><div><small>Cashier / Sales & Receipts</small><h2>Receipt Preview</h2></div><Pill kind="good">Saved snapshot</Pill></div>
       <div className="ui-receipt-paper"><h3>NORTHLINE GENERAL MERCHANDISE</h3><small>Demonstration records — NOT an official tax document</small><div className="ui-dashline" />
-        <p>Receipt: NGM-FICTIONAL-0001</p><p>Cashier: Alex Cruz</p><p>Notebook A5 · 2 × ₱85.00</p><div className="ui-dashline" />
-        <strong>SALE TOTAL {money(caseData.saleCents)}</strong><p>Cash {money(caseData.tenderCents)}</p><p>Change {money(caseData.changeCents)}</p><div className="ui-dashline" /><p>Thank you for your purchase</p></div></>;
+        <p>Receipt: {receiptId}</p><p>Cashier: Alex Cruz</p><p>Notebook A5 · 2 × ₱85.00</p><div className="ui-dashline" />
+        <strong data-cinema-target="receipt-total">SALE TOTAL {money(caseData.saleCents)}</strong><p>Cash {money(caseData.tenderCents)}</p><p>Change {money(caseData.changeCents)}</p><div className="ui-dashline" /><p>Thank you for your purchase</p></div></>;
   }
   if (screen === "history") {
     return <><div className="ui-heading"><div><small>Cashier / Search</small><h2>Sales & Receipts</h2></div><Pill>Read-only history</Pill></div>
-      <div className="ui-card"><h3>Sales search</h3><div className="ui-input">NGM-FICTIONAL-0001</div><div className="ui-table"><Tr cols={["Receipt", "Cashier", "Amount", "Status"]} strong /><Tr cols={["NGM-FICTIONAL-0001", "Alex Cruz", money(caseData.saleCents), "Completed"]} /></div><div className="ui-action muted">Sale & Receipt Details</div></div></>;
+      <div className="ui-card"><h3>Sales search</h3><div className="ui-input">{receiptId}</div><div className="ui-table"><Tr cols={["Receipt", "Cashier", "Amount", "Status"]} strong /><Tr cols={[receiptId, "Alex Cruz", money(caseData.saleCents), "Completed"]} target="history-row" /></div><div className="ui-action muted">Sale & Receipt Details</div></div></>;
   }
   if (["inventory", "stockin", "adjust"].includes(screen)) {
     const received = screen === "stockin", adjusted = screen === "adjust";
@@ -77,16 +80,16 @@ function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
     const label = adjusted ? "Adjustment (-1)" : received ? "Stock In (+5)" : "Sale (-2)";
     return <><div className="ui-heading"><div><small>Manager / Inventory</small><h2>Stock Movements</h2></div><Pill kind={adjusted ? "warn" : "good"}>{String(qty) + " on hand"}</Pill></div>
       <div className="ui-grid-two"><div className="ui-card"><h3>Stock attention</h3><div className="ui-product"><span className="ui-product-art">A5</span><div><strong>Notebook A5</strong><small>NGM-1024 · Stock tracked</small></div><strong>{qty}</strong></div><div className="ui-summary-row"><span>Original stock</span><b>30</b></div><div className="ui-summary-row"><span>Sale reduction</span><b>−2</b></div><div className="ui-summary-row"><span>Replenishment</span><b>{received || adjusted ? "+5" : "—"}</b></div><div className="ui-summary-row"><span>Damaged unit</span><b>{adjusted ? "−1" : "—"}</b></div></div>
-      <div className="ui-card"><h3>Movement ledger</h3><div className="ui-table"><Tr cols={["Product", "Movement", "Qty"]} strong /><Tr cols={["Notebook A5", "Sale · NGM-0001", "−2"]} />{received || adjusted ? <Tr cols={["Notebook A5", "Stock In", "+5"]} /> : null}{adjusted ? <Tr cols={["Notebook A5", "Adjustment", "−1"]} /> : null}</div><div className="ui-banner ui-banner-blue"><strong>{label}</strong><span>{adjusted ? "Reason: Damaged stock" : "Inventory changes remain traceable."}</span></div></div></div></>;
+      <div className="ui-card"><h3>Movement ledger</h3><div className="ui-table"><Tr cols={["Product", "Movement", "Qty"]} strong /><Tr cols={["Notebook A5", "Sale · " + receiptId, "−2"]} target="inventory-movement" />{received || adjusted ? <Tr cols={["Notebook A5", "Stock In", "+5"]} /> : null}{adjusted ? <Tr cols={["Notebook A5", "Adjustment", "−1"]} /> : null}</div><div className="ui-banner ui-banner-blue"><strong>{label}</strong><span>{adjusted ? "Reason: Damaged stock" : "Inventory changes remain traceable."}</span></div></div></div></>;
   }
   if (screen === "reports") {
     return <><div className="ui-heading"><div><small>Manager / Store performance</small><h2>Reports</h2></div><Pill>Internal sales overview</Pill></div>
-      <div className="ui-tiles"><Tile name="Cash Sales" value={money(caseData.saleCents)} note="1 completed transaction" /><Tile name="Opening Cash" value={money(caseData.openingCents)} note="Shift opening" /><Tile name="Expected Cash" value={money(caseData.expectedCashCents)} note="Opening + cash sales" /><Tile name="Variance" value={money(caseData.varianceCents)} note="Counted equals expected" /></div>
+      <div className="ui-tiles"><Tile name="Cash Sales" value={money(caseData.saleCents)} note="1 completed transaction" /><Tile name="Opening Cash" value={money(caseData.openingCents)} note="Shift opening" /><Tile name="Expected Cash" value={money(caseData.expectedCashCents)} note="Opening + cash sales" target="reports-expected" /><Tile name="Variance" value={money(caseData.varianceCents)} note="Counted equals expected" /></div>
       <div className="ui-grid-two"><div className="ui-card"><h3>Top products</h3><Tr cols={["Notebook A5", "2 sold", "₱170.00"]} /><p>Internal operational reporting—not full accounting.</p></div><div className="ui-card"><h3>Shift close</h3><div className="ui-summary-row"><span>Expected cash</span><strong>₱670.00</strong></div><div className="ui-summary-row"><span>Counted cash</span><strong>₱670.00</strong></div><Pill kind="good">₱0.00 variance</Pill></div></div></>;
   }
   if (screen === "audit") {
     return <><div className="ui-heading"><div><small>Admin / Activity tracking</small><h2>Audit</h2></div><Pill>Read only</Pill></div>
-      <div className="ui-card"><h3>Audit log · fictional records</h3><div className="ui-table"><Tr cols={["Activity", "Operator", "Detail", "Result"]} strong /><Tr cols={["SHIFT_OPENED", "Alex Cruz", "Opening ₱500.00", "Recorded"]} /><Tr cols={["SALE_COMPLETED", "Alex Cruz", "NGM-0001", "Recorded"]} /><Tr cols={["STOCK_IN", "Manager", "Notebook A5 +5", "Recorded"]} /><Tr cols={["STOCK_ADJUSTED", "Manager", "Damaged stock −1", "Recorded"]} /></div><p>Actual user permissions and audit integrity are enforced by the native backend, not this film.</p></div></>;
+      <div className="ui-card"><h3>Audit log · fictional records</h3><div className="ui-table"><Tr cols={["Activity", "Operator", "Detail", "Result"]} strong /><Tr cols={["SHIFT_OPENED", "Alex Cruz", "Opening ₱500.00", "Recorded"]} /><Tr cols={["SALE_COMPLETED", "Alex Cruz", receiptId, "Recorded"]} target="audit-sale" /><Tr cols={["STOCK_IN", "Manager", "Notebook A5 +5", "Recorded"]} /><Tr cols={["STOCK_ADJUSTED", "Manager", "Damaged stock −1", "Recorded"]} /></div><p>Actual user permissions and audit integrity are enforced by the native backend, not this film.</p></div></>;
   }
   if (screen === "backup") {
     return <><div className="ui-heading"><div><small>Admin / Recovery</small><h2>Backup & Restore</h2></div><Pill kind="good">Local-first</Pill></div>
@@ -95,18 +98,19 @@ function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
   return <div className="ui-empty">Visual scene not available</div>;
 }
 
-function SalrynWindow({ screen, cursor, pulse, local = 1, actId = "" }: WindowProps) {
+function SalrynWindow({ screen, pointer, local = 1, actId = "" }: WindowProps) {
   const selected = screen === "inventory" || screen === "stockin" || screen === "adjust" ? "Stock Movements"
     : screen === "reports" ? "Reports" : screen === "audit" ? "Audit" : screen === "history" || screen === "receipt" ? "Sales & Receipts"
     : screen === "backup" ? "Backup & Restore" : screen === "dashboard" ? "Dashboard" : "POS Checkout";
   return <div className="salryn-window">
     <div className="ui-header"><div className="ui-brand"><span className="ui-brandmark">S</span><div><strong>Northline General Merchandise</strong><small><span className="ui-status-dot" /> Salryn POS · Local host</small></div></div><div className="ui-account">AC <span>Alex Cruz · Cashier</span></div></div>
-    <div className="ui-body"><aside className="ui-sidebar">{nav.map((group) => <div key={group[0]} className="ui-nav-group"><small>{group[0]}</small>{group.slice(1).map((label) => <div className={"ui-nav-item" + (label === selected ? " active" : "")} key={label}><span className="ui-nav-icon">▣</span>{label}</div>)}</div>)}</aside>
+    <div className="ui-body"><aside className="ui-sidebar">{nav.map((group) => <div key={group[0]} className="ui-nav-group"><small>{group[0]}</small>{group.slice(1).map((label) => <div data-cinema-target={label==="POS Checkout" ? "nav-pos" : label==="Stock Movements" ? "nav-stock" : label==="Reports" ? "nav-reports" : label==="Audit" ? "nav-audit" : undefined} className={"ui-nav-item" + (label === selected ? " active" : "")} key={label}><span className="ui-nav-icon">▣</span>{label}</div>)}</div>)}</aside>
       <main className="ui-workspace"><WorkspaceScreen screen={screen} local={local} actId={actId} /></main></div>
-    <div className="film-fake-cursor" style={{left:String(cursor[0])+"%",top:String(cursor[1])+"%"}} aria-hidden="true">
-      <span className="cinema-click-halo" style={{opacity: pulse, transform:"translate(-50%, -50%) scale(" + (0.66 + pulse * 1.25) + ")"}} />
+    {pointer.visible ? <div data-cinema-pointer={pointer.targetId ?? ""} data-cinema-action={pointer.kind}
+      className="film-fake-cursor" style={{left:pointer.x+"%",top:pointer.y+"%",opacity: pointer.visible ? 1 : 0}} aria-hidden="true">
+      <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.66 + pointer.pulse * 1.25) + ")"}} />
       <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
-    </div>
+    </div> : null}
   </div>;
 }
 
@@ -137,21 +141,39 @@ export default function App() {
       if (handle) cancelAnimationFrame(handle);
     };
   }, []);
-  const current = locateBeat(progress, ACTS.map((x) => x.weight));
-  const shot = ACTS[current.index];
-  const cursor = cursorBetween(shot.from, shot.to, current.local);
-  const nextShot = ACTS[current.index + 1];
-  const nextCursor = nextShot ? cursorBetween(nextShot.from, nextShot.to, 0) : cursor;
-  const transition = nextShot ? transitionMix(current.local) : 0;
-  const focus = storyFocus(shot.screen, cursor, viewport.w);
-  const nextFocus = nextShot ? storyFocus(nextShot.screen, nextCursor, viewport.w) : focus;
-  const cameraFocus = [focus[0] * (1 - transition) + nextFocus[0] * transition,
-    focus[1] * (1 - transition) + nextFocus[1] * transition];
-  const camera = cameraForViewport(viewport.w, viewport.h, cameraFocus, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
-  const pulse = beatClickPulse(current.local);
-  const textAppearance = phraseVisibility(current.local);
+  const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [measured, setMeasured] = useState<Record<string, Record<string, { x:number; y:number; rect:{x:number;y:number;w:number;h:number} }>>>({});
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReduced(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  const state = directorAt(progress, viewport, ACTS, measured, reduced);
+  const { beat: current, shot, next: nextShot, pointer, camera } = state;
+  const textAppearance = state.caption;
   const chaptersProgress = current.index + current.local;
   const chapters = [...new Set(ACTS.map((x) => x.step))];
+  // Measure actual SOURCE-INSPIRED DOM nodes, after React renders the scene.
+  // A stale or missing DOM target MUST hide the pointer instead of guessing.
+  useLayoutEffect(() => {
+    const scene = document.querySelector<HTMLElement>(".cinema-ui-layer[data-cinema-current]");
+    const windowNode = scene?.querySelector<HTMLElement>(".salryn-window");
+    if (!windowNode) return;
+    const rootRect = windowNode.getBoundingClientRect();
+    const entries: Record<string, { x:number; y:number; rect:{x:number;y:number;w:number;h:number} }> = {};
+    windowNode.querySelectorAll<HTMLElement>("[data-cinema-target]").forEach(node => {
+      const key = node.dataset.cinemaTarget;
+      if (!key) return;
+      const v = normalizeDomTarget(rootRect, node.getBoundingClientRect());
+      if (v) entries[key] = v;
+    });
+    setMeasured(previous => {
+      const existing = previous[shot.screen] ?? {};
+      if (JSON.stringify(existing) === JSON.stringify(entries)) return previous;
+      return { ...previous, [shot.screen]: entries };
+    });
+  }, [shot.id, shot.screen]);
   return <main className="experience">
     <div className="site-header"><div className="header-brand"><span className="brand-glyph">S</span><strong>SALRYN</strong><span className="header-divider" />A Kirjane product film</div><a href="#documentary">Skip to accessible overview <span aria-hidden="true">↗</span></a></div>
     <section id="cinema" className="film-scroll cinema-r3" ref={ref} style={{height:String(ACTS.length * 98) + "svh"}}>
@@ -166,12 +188,12 @@ export default function App() {
           : <div className="cinema-camera" style={{
                 transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
               }}>
-              <div className="cinema-ui-layer" style={{opacity:nextShot?.screen !== shot.screen ? 1-transition : 1}}>
-                <SalrynWindow screen={shot.screen} cursor={cursor} pulse={pulse} local={current.local} actId={shot.id} />
+              <div className="cinema-ui-layer" data-cinema-current style={{opacity:nextShot?.screen !== shot.screen ? 1-state.blend : 1}}>
+                <SalrynWindow screen={shot.screen} pointer={pointer} local={current.local} actId={shot.id} />
               </div>
-              {nextShot && nextShot.screen !== shot.screen && nextShot.screen !== "none" && transition > 0 ?
-                <div className="cinema-ui-layer" style={{opacity:transition}}>
-                  <SalrynWindow screen={nextShot.screen} cursor={nextCursor} pulse={0} local={0} actId={nextShot.id} />
+              {nextShot && nextShot.screen !== shot.screen && nextShot.screen !== "none" && state.blend > 0 ?
+                <div className="cinema-ui-layer" style={{opacity:state.blend}}>
+                  <SalrynWindow screen={nextShot.screen} pointer={{ x:50,y:50,pulse:0,visible:false,targetId:null,kind:"HOLD" }} local={0} actId={nextShot.id} />
                 </div>
               : null}
             </div>}
