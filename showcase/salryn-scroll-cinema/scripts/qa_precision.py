@@ -67,6 +67,8 @@ def main():
                     const tip=pr?{x:pr.left+3,y:pr.top+2}:null;
                     return {
                         pointerExists:!!pointer,
+                        pointerWidth:pr?.width||null,
+                        pointerHeight:pr?.height||null,
                         pointerTarget:pointer?.dataset.cinemaPointer||null,
                         pointerKind:pointer?.dataset.cinemaAction||null,
                         tip,
@@ -90,6 +92,8 @@ def main():
                         errors.append(f"{w}x{h}/{label}: no measured pointer")
                     elif result["pointerTarget"]!=target:
                         errors.append(f"{w}x{h}/{label}: pointer did not resolve target {target}")
+                    if result["pointerExists"] and not (23 <= result["pointerWidth"] <= 29 and 29 <= result["pointerHeight"] <= 33):
+                        errors.append(f"{w}x{h}/{label}: pointer size changes with app zoom: {result['pointerWidth']}x{result['pointerHeight']}")
                     if result["tip"]:
                         tip=result["tip"]
                         if not (0 <= tip["x"] <= w and 0 <= tip["y"] <= h):
@@ -112,9 +116,46 @@ def main():
                 rows.append({"viewport":[w,h],"case":label,"target":target,"state":result})
                 if w==1684 and label in ["shift-click","checkout-confirm-click","receipt-passive"]:
                     page.screenshot(path=str(OUT/(f"tall-{label}.png")),animations="disabled")
+            # Chronology test: typed values are absent until the cursor reaches
+            # the proper field, and change is not calculated before tender entry.
+            for index,target,early,late,firstExpected,lastExpected in [
+              (7,"shift-cash",.23,.72,"0.00","500.00"),
+              (9,"checkout-barcode",.23,.90,"Scan barcode","NGM-1024"),
+              (11,"checkout-cash",.23,.90,"0.00","200.00"),
+            ]:
+                for local,expected in [(early,firstExpected),(late,lastExpected)]:
+                    seek(page,index,local)
+                    node=page.locator('.cinema-ui-layer[data-cinema-current] [data-cinema-target="'+target+'"]')
+                    value=node.inner_text()
+                    if expected not in value:
+                        errors.append(f"{w}x{h}/timing shot {index} @ {local}: expected {expected!r}, saw {value!r}")
+            for local,expected in [(.72,"₱0.00"),(.91,"₱30.00")]:
+                seek(page,11,local)
+                change=page.evaluate("""() => {
+                  const root=document.querySelector('.cinema-ui-layer[data-cinema-current]');
+                  return Array.from(root?.querySelectorAll('.ui-summary-row')||[])
+                     .find(n=>n.textContent.includes('Change'))?.textContent||'';
+                }""")
+                if expected not in change:
+                    errors.append(f"{w}x{h}/tender @ {local}: premature or missing change: {change!r}")
+
             if pageerrors:errors.extend([f"{w}x{h} JS: {e}" for e in pageerrors])
             if backend:errors.extend([f"{w}x{h} API: {url}" for url in backend])
             ctx.close()
+        # True reduced-motion path must not require scrolling through a
+        # pinned animated screen, and it must retain the documentary and CTA.
+        reduced=browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
+        rp=reduced.new_page()
+        rp.goto(BASE,wait_until="networkidle",timeout=30000)
+        if rp.locator('.cinema-reduced').count()!=1:
+            errors.append("reduced motion: static documentary introduction missing")
+        if rp.locator('.film-scroll').count()!=0:
+            errors.append("reduced motion: long pinned film must be absent")
+        if rp.locator('#documentary').count()!=1 or rp.locator('#demo-inquiry').count()!=1:
+            errors.append("reduced motion: semantic overview or CTA missing")
+        if rp.locator('.film-fake-cursor').count()!=0:
+            errors.append("reduced motion: synthetic cursor still active")
+        reduced.close()
         browser.close()
     report={
         "run":"R4 semantic cursor precision + tall-window browser gate",
