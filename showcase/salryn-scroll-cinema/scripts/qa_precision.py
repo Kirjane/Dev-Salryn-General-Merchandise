@@ -30,7 +30,7 @@ CASES = [
     ("pre-shift-dashboard",5,.64,None,"HIDDEN"),
     ("after-day-dashboard",22,.64,None,"HIDDEN"),
 ]
-VIEWS = [(1536,864),(390,844),(320,700),(1684,1798)]
+VIEWS = [(1536,864),(390,844),(320,700),(1684,1798),(2880,1690)]
 
 def seek(page,index,local):
     progress=(sum(WEIGHTS[:index])+WEIGHTS[index]*local)/sum(WEIGHTS)
@@ -116,6 +116,8 @@ def main():
                 rows.append({"viewport":[w,h],"case":label,"target":target,"state":result})
                 if w==1684 and label in ["shift-click","checkout-confirm-click","receipt-passive"]:
                     page.screenshot(path=str(OUT/(f"tall-{label}.png")),animations="disabled")
+                if w==2880 and label in ["shift-click","checkout-confirm-click","receipt-passive"]:
+                    page.screenshot(path=str(OUT/(f"wide-2880-{label}.png")),animations="disabled")
             # Chronology test: typed values are absent until the cursor reaches
             # the proper field, and change is not calculated before tender entry.
             for index,target,early,late,firstExpected,lastExpected in [
