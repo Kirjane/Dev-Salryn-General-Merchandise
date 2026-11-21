@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
 import { clamp01, locateBeat, cursorBetween, fictionalLedger } from "./director/math.mjs";
+import { cameraForViewport, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
@@ -10,8 +11,8 @@ const nav = [
   ["Admin", "Users", "Audit", "Store Settings", "Backup & Restore"],
 ];
 
-type ScreenProps = { screen: string };
-type WindowProps = ScreenProps & { cursor: number[]; scale: number };
+type ScreenProps = { screen: string; local?: number; actId?: string };
+type WindowProps = ScreenProps & { cursor: number[]; pulse: number };
 
 function Pill({ children, kind = "normal" }: { children: string; kind?: "normal" | "good" | "warn" }) {
   return <span className={"ui-pill ui-pill-" + kind}>{children}</span>;
@@ -25,7 +26,7 @@ function Tr({ cols, strong = false }: { cols: string[]; strong?: boolean }) {
   return <div className={"ui-table-row" + (strong ? " ui-table-strong" : "")}>{cols.map((x, i) => <span key={i}>{x}</span>)}</div>;
 }
 
-function WorkspaceScreen({ screen }: ScreenProps) {
+function WorkspaceScreen({ screen, local = 1, actId = "" }: ScreenProps) {
   if (screen === "dashboard") {
     return <><div className="ui-heading"><div><small>Manager / Store Overview</small><h2>Dashboard</h2></div><Pill kind="good">Ready · Local host</Pill></div>
       <div className="ui-tiles"><Tile name="Today's Sales" value={money(caseData.saleCents)} note="1 completed sale" /><Tile name="Transactions" value="01" note="Store day" /><Tile name="Active Products" value="128" note="Fictional catalog" /><Tile name="Low Stock" value="03" note="Attention required" /></div>
@@ -35,22 +36,27 @@ function WorkspaceScreen({ screen }: ScreenProps) {
     const open = screen === "shift-open";
     return <><div className="ui-heading"><div><small>Cashier / 01</small><h2>POS Checkout</h2></div><Pill kind={open ? "good" : "warn"}>{open ? "Shift open" : "Shift required"}</Pill></div>
       <div className={"ui-banner " + (open ? "ui-banner-green" : "ui-banner-amber")}><strong>{open ? "Cashier shift is open" : "Cashier workstation locked"}</strong><span>{open ? "Checkout is ready for sales." : "Open a shift before adding products."}</span></div>
-      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div className="ui-input">{money(caseData.openingCents)}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
+      <div className="ui-card ui-shift-panel"><div><label>Opening Cash</label><div className="ui-input">{open ? money(caseData.openingCents) : revealAt("500.00", clamp01((local - 0.26) / 0.48)) || "0.00"}</div><small>Cashier: Alex Cruz · Fictional data</small></div><span className="ui-action">{open ? "Shift Opened ✓" : "Open Shift"}</span></div>
       <div className="ui-card ui-empty">Product scan and cart become available after opening a shift.</div></>;
   }
   if (screen.startsWith("checkout-")) {
     const searched = screen !== "checkout-search";
+    const enteringBarcode = screen === "checkout-search" && actId === "scan";
+    const barcodeText = enteringBarcode ? revealAt("NGM-1024", clamp01((local - 0.15) / 0.67)) : "";
+    const tenderText = screen === "checkout-tender"
+      ? revealAt("200.00", clamp01((local - 0.19) / 0.54))
+      : money(caseData.tenderCents);
     const tender = ["checkout-tender", "checkout-review", "checkout-done"].includes(screen);
     const reviewing = screen === "checkout-review";
     const done = screen === "checkout-done";
     return <><div className="ui-heading"><div><small>Cashier / Point of Sale</small><h2>POS Checkout</h2></div><Pill kind="good">Shift open</Pill></div>
-      <div className="ui-pos-grid"><div className="ui-card"><h3>Scan / search</h3><div className={"ui-input " + (searched ? "ui-input-active" : "")}>{searched ? "NGM-1024  ·  Notebook A5" : "Scan barcode or search product name..."}</div>
+      <div className="ui-pos-grid"><div className="ui-card"><h3>Scan / search</h3><div className={"ui-input " + (searched ? "ui-input-active" : "")}>{searched ? "NGM-1024  ·  Notebook A5" : barcodeText || "Scan barcode or search product name..."}</div>
         <div className="ui-subtitle">Available product</div><div className="ui-product"><span className="ui-product-art">A5</span><div><strong>Notebook A5</strong><small>NGM-1024 · Stationery · 30 in stock</small></div><span>{money(8500)}</span></div>
         <div className="ui-subtitle">Cart</div>{searched ? <Tr cols={["Notebook A5", "2 × ₱85.00", "₱170.00"]} strong /> : <div className="ui-empty">Scan or search to begin a sale</div>}
         <div className="ui-quiet">Keyboard-wedge scanner supported in real Salryn.</div></div>
       <div className="ui-card"><h3>Sale summary</h3><div className="ui-summary-row"><span>Items</span><strong>{searched ? "2" : "0"}</strong></div><div className="ui-summary-row"><span>Subtotal</span><strong>{money(searched ? caseData.saleCents : 0)}</strong></div>
       <div className="ui-total"><span>Amount due</span><strong>{money(searched ? caseData.saleCents : 0)}</strong></div>
-      <label className="ui-subtitle">Cash received</label><div className={"ui-input " + (tender ? "ui-input-active" : "")}>{tender ? money(caseData.tenderCents) : "0.00"}</div>
+      <label className="ui-subtitle">Cash received</label><div className={"ui-input " + (tender ? "ui-input-active" : "")}>{tender ? tenderText || "0.00" : "0.00"}</div>
       <div className="ui-summary-row"><span>Change</span><strong>{money(tender ? caseData.changeCents : 0)}</strong></div>
       <span className={"ui-action " + (done ? "ui-action-good" : "")}>{done ? "Sale Completed ✓" : reviewing ? "Confirm Checkout" : "Review Checkout"}</span>
       {done ? <div className="ui-receipt-note">Receipt saved · NGM-FICTIONAL-0001</div> : null}</div></div></>;
@@ -89,18 +95,17 @@ function WorkspaceScreen({ screen }: ScreenProps) {
   return <div className="ui-empty">Visual scene not available</div>;
 }
 
-function SalrynWindow({ screen, cursor, scale }: WindowProps) {
+function SalrynWindow({ screen, cursor, pulse, local = 1, actId = "" }: WindowProps) {
   const selected = screen === "inventory" || screen === "stockin" || screen === "adjust" ? "Stock Movements"
     : screen === "reports" ? "Reports" : screen === "audit" ? "Audit" : screen === "history" || screen === "receipt" ? "Sales & Receipts"
     : screen === "backup" ? "Backup & Restore" : screen === "dashboard" ? "Dashboard" : "POS Checkout";
-  return <div className="ui-viewport" style={{ width: String(920 * scale) + "px", height: String(555 * scale) + "px" }}>
-    <div className="salryn-window" style={{ transform: "scale(" + scale + ")" }}>
-      <div className="ui-header"><div className="ui-brand"><span className="ui-brandmark">S</span><div><strong>Northline General Merchandise</strong><small><span className="ui-status-dot" /> Salryn POS · Local host</small></div></div><div className="ui-account">AC <span>Alex Cruz · Cashier</span></div></div>
-      <div className="ui-body"><aside className="ui-sidebar">{nav.map((group) => <div key={group[0]} className="ui-nav-group"><small>{group[0]}</small>{group.slice(1).map((label) => <div className={"ui-nav-item" + (label === selected ? " active" : "")} key={label}><span className="ui-nav-icon">▣</span>{label}</div>)}</div>)}</aside>
-        <main className="ui-workspace"><WorkspaceScreen screen={screen} /></main></div>
-      <div className="film-fake-cursor" style={{left:String(cursor[0])+"%",top:String(cursor[1])+"%"}} aria-hidden="true">
-        <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
-      </div>
+  return <div className="salryn-window">
+    <div className="ui-header"><div className="ui-brand"><span className="ui-brandmark">S</span><div><strong>Northline General Merchandise</strong><small><span className="ui-status-dot" /> Salryn POS · Local host</small></div></div><div className="ui-account">AC <span>Alex Cruz · Cashier</span></div></div>
+    <div className="ui-body"><aside className="ui-sidebar">{nav.map((group) => <div key={group[0]} className="ui-nav-group"><small>{group[0]}</small>{group.slice(1).map((label) => <div className={"ui-nav-item" + (label === selected ? " active" : "")} key={label}><span className="ui-nav-icon">▣</span>{label}</div>)}</div>)}</aside>
+      <main className="ui-workspace"><WorkspaceScreen screen={screen} local={local} actId={actId} /></main></div>
+    <div className="film-fake-cursor" style={{left:String(cursor[0])+"%",top:String(cursor[1])+"%"}} aria-hidden="true">
+      <span className="cinema-click-halo" style={{opacity: pulse, transform:"translate(-50%, -50%) scale(" + (0.66 + pulse * 1.25) + ")"}} />
+      <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
     </div>
   </div>;
 }
@@ -115,8 +120,10 @@ export default function App() {
       handle = 0;
       const bounds = ref.current?.getBoundingClientRect();
       if (!bounds) return;
-      setProgress(clamp01(-bounds.top / Math.max(1, bounds.height - window.innerHeight)));
-      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      const nextProgress = clamp01(-bounds.top / Math.max(1, bounds.height - window.innerHeight));
+      setProgress((previous) => Math.abs(previous - nextProgress) > 0.00003 ? nextProgress : previous);
+      setViewport((previous) => previous.w === window.innerWidth && previous.h === window.innerHeight
+        ? previous : { w: window.innerWidth, h: window.innerHeight });
     };
     const schedule = () => { if (!handle) handle = requestAnimationFrame(update); };
     schedule();
@@ -133,28 +140,48 @@ export default function App() {
   const current = locateBeat(progress, ACTS.map((x) => x.weight));
   const shot = ACTS[current.index];
   const cursor = cursorBetween(shot.from, shot.to, current.local);
-  const desktop = viewport.w > 850;
-  const targetWidth = desktop ? Math.min(920, viewport.w * 0.60) : viewport.w * 0.94;
-  const artScale = Math.min(1, targetWidth / 920);
+  const camera = cameraForViewport(viewport.w, viewport.h, cursor, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
+  const pulse = beatClickPulse(current.local);
+  const textAppearance = phraseVisibility(current.local);
+  const chaptersProgress = current.index + current.local;
   const chapters = [...new Set(ACTS.map((x) => x.step))];
   return <main className="experience">
     <div className="site-header"><div className="header-brand"><span className="brand-glyph">S</span><strong>SALRYN</strong><span className="header-divider" />A Kirjane product film</div><a href="#documentary">Skip to accessible overview <span aria-hidden="true">↗</span></a></div>
-    <section id="cinema" className="film-scroll" ref={ref} style={{height:String(ACTS.length * 98) + "vh"}}>
-      <div className="film-sticky">
-        <div className="film-art-direction" style={{transform:"translate3d(" + String(-current.eased * 2.5) + "%," + String(progress * 3.0) + "%,0)"}} aria-hidden="true" />
-        <div className="film-layout">
-          <div className="film-story"><div className="eyebrow"><span className="eyebrow-line" /> {shot.step}</div><h1>{shot.title}</h1><p>{shot.body}</p>
-            <div className="film-guidance"><span aria-hidden="true">↓</span> Scroll to direct the next action</div>
-            <div className="film-smallprint">Source-led visual experiment · Synthetic store data · No live POS transactions</div></div>
-          <div className={"film-stage" + (shot.screen === "none" ? " film-stage-intro" : "")}>
-            {shot.screen === "none" ? <div className="film-intro-mark" aria-hidden="true"><div>S</div><span>ONE WORKSPACE.<br/>CONNECTED OPERATIONS.</span></div>
-              : <SalrynWindow screen={shot.screen} cursor={cursor} scale={artScale} />}
-            <div className="film-frame-caption"><span>VISUAL WALKTHROUGH / NOT A LIVE POS</span><span>GENERAL MERCHANDISE · R2</span></div>
-          </div>
+    <section id="cinema" className="film-scroll cinema-r3" ref={ref} style={{height:String(ACTS.length * 98) + "svh"}}>
+      <div className={"film-sticky cinema-sticky" + (shot.screen === "none" ? " cinema-sticky-opening" : "")}>
+        <div className="cinema-immersive-art" aria-hidden="true">
+          {shot.screen === "none" ?
+            <div className="cinema-opening-identity">
+              <div className="cinema-opening-orbits"><span /><span /><span /><span /></div>
+              <div className="cinema-opening-kernel">S</div>
+              <small>ONE WORKSPACE. CONNECTED OPERATIONS.</small>
+            </div>
+          : <div className="cinema-camera" style={{
+                transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
+              }}>
+              <SalrynWindow screen={shot.screen} cursor={cursor} pulse={pulse} local={current.local} actId={shot.id} />
+            </div>}
         </div>
-        <div className="film-progress">
+        <div className="cinema-overlay-shade" aria-hidden="true" />
+        <div className="cinema-horizon" aria-hidden="true"><span /></div>
+        <div className="cinema-topline" aria-hidden="true">
+          <span className="cinema-label">SALRYN / AN OPERATIONAL STORY</span>
+          <span className="cinema-topline-right">A KIRJANE PRODUCT <span className="cinema-dot" /> DEMONSTRATION</span>
+        </div>
+        <div className="cinema-narrative" style={{ opacity:textAppearance, transform:"translate3d(0," + (7*(1-textAppearance)) + "px,0)" }}>
+          <span className="cinema-chapter"><span className="cinema-chapter-rule" />{shot.step}</span>
+          <h1>{shot.title}</h1>
+          <p>{shot.body}</p>
+          {shot.id === "end" ? <a className="cinema-conversion" href="#demo-inquiry">BOOK A DEMO <span aria-hidden="true">↗</span></a> : null}
+          <span className="cinema-proof">Source-inspired visual walkthrough · Fictional records · No live transactions</span>
+        </div>
+        <div className="cinema-bottomline">
+          <div className="cinema-scroll-hint"><span className="cinema-wheel" aria-hidden="true"><span /></span><span>SCROLL TO DIRECT THE STORY</span></div>
+          <div className="cinema-scene-name"><span>{shot.screen === "none" ? "THE INTRODUCTION" : shot.screen.replace(/[-]/g," ").toUpperCase()}</span> <span> / </span> SCENE {String(current.index + 1).padStart(2, "0")}</div>
+        </div>
+        <div className="film-progress cinema-progress">
           <div className="film-track" aria-hidden="true"><span style={{width:String(progress * 100)+"%"}} /></div>
-          <div className="film-meta"><span>{String(current.index + 1).padStart(2, "0")} / {String(ACTS.length).padStart(2, "0")} SCENES</span><span>{String(Math.round(progress * 100)).padStart(2, "0")}%</span></div>
+          <div className="film-meta"><span>{String(current.index + 1).padStart(2, "0")} / {String(ACTS.length).padStart(2, "0")} SHOTS</span><span>{String(Math.round(chaptersProgress)).padStart(2, "0")} · {String(Math.round(progress * 100)).padStart(2, "0")}%</span></div>
         </div>
       </div>
     </section>
