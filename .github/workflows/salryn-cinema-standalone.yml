@@ -35,6 +35,26 @@ jobs:
         run: node scripts/check-isolation.mjs
       - name: TypeScript and static production bundle
         run: npm run build
+      - name: Set up Python for real Chromium QA
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated Playwright Chromium
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Render desktop and mobile cinematic frames
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 5175 > /tmp/salryn-cinema-preview.log 2>&1 &
+          python scripts/capture_preview.py
+      - name: Upload real browser visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salryn-cinema-fullscreen-browser-captures
+          path: showcase/salryn-scroll-cinema/artifacts/visual-qa/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload standalone static artifact (not deployed)
         uses: actions/upload-artifact@v4
         with:
