@@ -61,22 +61,25 @@ html, body { overscroll-behavior-y: auto; }
 .cinema-camera .ui-workspace {
   background:#f6f7f9;
 }
-.cinema-camera .film-fake-cursor {
+.cinema-sticky > .film-fake-cursor {
   position:absolute;
   top:0;
   left:0;
-  z-index:12;
+  width:26px;
+  height:31px;
+  transform:translate(-3px,-2px);
+  z-index:4;
   pointer-events:none;
   filter:drop-shadow(0 1.7px 2px #0009);
 }
-.cinema-camera .film-fake-cursor svg{position:relative;z-index:2;display:block;}
+.cinema-sticky > .film-fake-cursor svg{position:relative;z-index:2;display:block;}
 .cinema-click-halo {
   position:absolute;
   z-index:1;
   top:4px;
   left:3px;
-  width:60px;
-  height:60px;
+  width:40px;
+  height:40px;
   border:2px solid #84fa8c;
   background:radial-gradient(circle,#c9ff8c55,#c9ff8c05 68%);
   border-radius:50%;
@@ -379,4 +382,11 @@ html, body { overscroll-behavior-y: auto; }
   .site-header nav{gap:12px;}
   .site-header nav a{font-size:10px;max-width:110px;white-space:normal;text-align:right;}
   .cinema-reduced {padding-top:85px;}
+}
+
+/* The film has its own scripted screen-space cursor. Hide the native pointer
+ * over the NON-INTERACTIVE pinned film, but preserve link affordance. */
+@media (pointer:fine) {
+  .cinema-sticky { cursor:none; }
+  .cinema-conversion { cursor:pointer; }
 }

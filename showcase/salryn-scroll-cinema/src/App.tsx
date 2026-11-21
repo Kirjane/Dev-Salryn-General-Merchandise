@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
 import { clamp01, fictionalLedger } from "./director/math.mjs";
 import { revealAt } from "./director/camera.mjs";
-import { directorAt, normalizeDomTarget, ACTIONS } from "./director/precision.mjs";
+import { directorAt, normalizeDomTarget, pointOnScreen } from "./director/precision.mjs";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
@@ -110,11 +110,12 @@ const SalrynWindow = memo(function SalrynWindow({ screen, local = 1, actId = "" 
   </div>;
 });
 
-function SyntheticCursor({ pointer }: { pointer: FilmPointer }) {
+function SyntheticCursor({ pointer, camera }: { pointer: FilmPointer; camera: { left:number; top:number; scale:number } }) {
   if (!pointer.visible) return null;
+  const projected = pointOnScreen([pointer.x, pointer.y], camera);
   return <div data-cinema-pointer={pointer.targetId ?? ""} data-cinema-action={pointer.kind}
-    className="film-fake-cursor" style={{left:pointer.x+"%",top:pointer.y+"%"}} aria-hidden="true">
-    <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.66 + pointer.pulse * 1.25) + ")"}} />
+    className="film-fake-cursor" style={{left:projected.x+"px",top:projected.y+"px"}} aria-hidden="true">
+    <span className="cinema-click-halo" style={{opacity:pointer.pulse,transform:"translate(-50%, -50%) scale(" + (0.85 + pointer.pulse * 0.4) + ")"}} />
     <svg width="26" height="31" viewBox="0 0 26 31"><path d="M3 2 L3 25 L9.3 19 L13.5 29 L19 26.2 L14.8 17.2 L23 16 Z" fill="#ffffff" stroke="#101828" strokeWidth="1.9" strokeLinejoin="round"/></svg>
   </div>;
 }
@@ -206,7 +207,6 @@ export default function App() {
               }}>
               <div className="cinema-ui-layer" data-cinema-current style={{opacity:nextShot?.screen !== shot.screen ? 1-state.blend : 1}}>
                 <SalrynWindow screen={shot.screen} local={screenLocal} actId={shot.id} />
-                <SyntheticCursor pointer={pointer} />
               </div>
               {nextShot && nextShot.screen !== shot.screen && nextShot.screen !== "none" && state.blend > 0 ?
                 <div className="cinema-ui-layer" style={{opacity:state.blend}}>
@@ -215,6 +215,7 @@ export default function App() {
               : null}
             </div>}
         </div>
+        <SyntheticCursor pointer={pointer} camera={camera} />
         <div className="cinema-overlay-shade" aria-hidden="true" />
         <div className="cinema-horizon" aria-hidden="true"><span /></div>
         <div className="cinema-topline" aria-hidden="true">

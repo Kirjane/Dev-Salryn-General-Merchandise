@@ -60,12 +60,11 @@ def main():
                 result=page.evaluate("""({target}) => {
                     const current=document.querySelector('.cinema-ui-layer[data-cinema-current]');
                     const windowNode=current?.querySelector('.salryn-window');
-                    const pointer=current?.querySelector('.film-fake-cursor');
+                    const pointer=document.querySelector('.cinema-sticky > .film-fake-cursor');
                     const elem=target?windowNode?.querySelector('[data-cinema-target="'+target+'"]'):null;
                     const rect=e=>e?e.getBoundingClientRect():null;
                     const pr=rect(pointer),tr=rect(elem);
-                    const scale=windowNode ? windowNode.getBoundingClientRect().width/920 : 1;
-                    const tip=pr?{x:pr.left+3*scale,y:pr.top+2*scale}:null;
+                    const tip=pr?{x:pr.left+3,y:pr.top+2}:null;
                     return {
                         pointerExists:!!pointer,
                         pointerTarget:pointer?.dataset.cinemaPointer||null,
