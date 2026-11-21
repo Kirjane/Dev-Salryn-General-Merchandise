@@ -8,7 +8,7 @@ import { clamp01, smootherstep } from "./math.mjs";
  * the receipt or stock ledger. Anchor to the actual document/action instead.
  */
 export const SCREEN_SUBJECTS = Object.freeze({
-  dashboard:[64,40],shift:[64,45],"shift-open":[64,45],
+  dashboard:[64,40],shift:[90,54],"shift-open":[90,54],
   "checkout-search":[46,40],"checkout-cart":[76,57],
   "checkout-tender":[77,64],"checkout-review":[77,65],
   "checkout-done":[77,58],receipt:[60,56],history:[63,48],

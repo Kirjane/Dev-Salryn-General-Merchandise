@@ -89,6 +89,10 @@ def main():
                         errors.append(f"{w}x{h}/{label}: no measured pointer")
                     elif result["pointerTarget"]!=target:
                         errors.append(f"{w}x{h}/{label}: pointer did not resolve target {target}")
+                    if result["tip"]:
+                        tip=result["tip"]
+                        if not (0 <= tip["x"] <= w and 0 <= tip["y"] <= h):
+                            errors.append(f"{w}x{h}/{label}: correctly targeted cursor is OUTSIDE VISIBLE VIEWPORT")
                     if result["tip"] and result["targetRect"]:
                         x,y=result["tip"]["x"],result["tip"]["y"]
                         t=result["targetRect"]
