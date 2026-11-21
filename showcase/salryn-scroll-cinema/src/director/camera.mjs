@@ -2,6 +2,29 @@
 // All outputs are pure functions of progress, viewport and input coordinates.
 import { clamp01, smootherstep } from "./math.mjs";
 
+
+/** Art-directed centers of interest in source-artboard percentages.
+ * Phones crop a full-size desktop UI, so following a sidebar cursor can hide
+ * the receipt or stock ledger. Anchor to the actual document/action instead.
+ */
+export const SCREEN_SUBJECTS = Object.freeze({
+  dashboard:[64,40],shift:[64,45],"shift-open":[64,45],
+  "checkout-search":[46,40],"checkout-cart":[76,57],
+  "checkout-tender":[77,64],"checkout-review":[77,65],
+  "checkout-done":[77,58],receipt:[60,56],history:[63,48],
+  inventory:[74,57],stockin:[76,57],adjust:[76,57],
+  reports:[64,39],audit:[64,51],backup:[65,49],
+});
+
+export function storyFocus(screen, cursor, viewportWidth) {
+  const subject = SCREEN_SUBJECTS[screen] || [64,50];
+  const mobile = Number(viewportWidth)<720;
+  const cursorWeight = mobile ? 0.15 : 0.42;
+  const x = subject[0]*(1-cursorWeight)+(cursor[0]??50)*cursorWeight;
+  const y = subject[1]*(1-cursorWeight)+(cursor[1]??50)*cursorWeight;
+  return [x,y];
+}
+
 export const ARTBOARD = Object.freeze({ width: 920, height: 555 });
 
 /**

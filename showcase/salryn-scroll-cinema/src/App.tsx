@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
 import { clamp01, locateBeat, cursorBetween, fictionalLedger } from "./director/math.mjs";
-import { cameraForViewport, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
+import { cameraForViewport, storyFocus, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
@@ -140,7 +140,8 @@ export default function App() {
   const current = locateBeat(progress, ACTS.map((x) => x.weight));
   const shot = ACTS[current.index];
   const cursor = cursorBetween(shot.from, shot.to, current.local);
-  const camera = cameraForViewport(viewport.w, viewport.h, cursor, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
+  const focus = storyFocus(shot.screen, cursor, viewport.w);
+  const camera = cameraForViewport(viewport.w, viewport.h, focus, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
   const pulse = beatClickPulse(current.local);
   const textAppearance = phraseVisibility(current.local);
   const chaptersProgress = current.index + current.local;

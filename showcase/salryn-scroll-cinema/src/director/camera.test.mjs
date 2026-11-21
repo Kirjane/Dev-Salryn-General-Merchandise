@@ -35,3 +35,25 @@ test("typed UI state is a pure function of scroll",()=>{
   assert.equal(first,revealAt("200.00",.54));
   assert.equal(revealAt("200.00",.4).length<=revealAt("200.00",.5).length,true);
 });
+
+import { SCREEN_SUBJECTS, storyFocus } from "./camera.mjs";
+
+test("phone cinematic camera keeps critical receipts and stock operations centered", () => {
+  assert.ok(SCREEN_SUBJECTS.receipt[0] > 50);
+  for (const screen of ["receipt","inventory","stockin","reports","audit","checkout-tender"]) {
+    const focus=storyFocus(screen,[5,5],390);
+    const c=cameraForViewport(390,844,focus,1.10);
+    const focusPx=focus[0]/100*ARTBOARD.width*c.scale+c.left;
+    assert.ok(focusPx>=0 && focusPx<=390,screen+" focus is off the phone frame");
+    const center=cameraForViewport(390,844,SCREEN_SUBJECTS[screen],1.10);
+    assert.ok(center.artWidth>390);
+  }
+});
+
+test("story focus is deterministic and weights user action more on desktop",()=>{
+  const target=[80,72];
+  const mobile=storyFocus("receipt",target,390);
+  const desktop=storyFocus("receipt",target,1536);
+  assert.deepEqual(mobile,storyFocus("receipt",target,390));
+  assert.ok(Math.abs(desktop[0]-target[0])<Math.abs(mobile[0]-target[0]));
+});
