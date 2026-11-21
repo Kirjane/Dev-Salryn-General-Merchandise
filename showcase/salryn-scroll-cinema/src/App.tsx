@@ -197,11 +197,21 @@ export default function App() {
       <div className={"film-sticky cinema-sticky" + (shot.screen === "none" ? " cinema-sticky-opening" : "")}>
         <div className="cinema-immersive-art" aria-hidden="true">
           {shot.screen === "none" ?
-            <div className="cinema-opening-identity">
-              <div className="cinema-opening-orbits"><span /><span /><span /><span /></div>
-              <div className="cinema-opening-kernel">S</div>
-              <small>ONE WORKSPACE. CONNECTED OPERATIONS.</small>
-            </div>
+            <>
+              <div className="cinema-opening-identity" style={{opacity:1-state.blend}}>
+                <div className="cinema-opening-orbits"><span /><span /><span /><span /></div>
+                <div className="cinema-opening-kernel">S</div>
+                <small>ONE WORKSPACE. CONNECTED OPERATIONS.</small>
+              </div>
+              {nextShot && state.blend > 0 ? <div className="cinema-camera" style={{
+                opacity:state.blend,
+                transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
+              }}>
+                <div className="cinema-ui-layer">
+                  <SalrynWindow screen={nextShot.screen} local={0} actId={nextShot.id} />
+                </div>
+              </div> : null}
+            </>
           : <div className="cinema-camera" style={{
                 transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
               }}>
