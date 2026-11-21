@@ -57,3 +57,14 @@ test("story focus is deterministic and weights user action more on desktop",()=>
   assert.deepEqual(mobile,storyFocus("receipt",target,390));
   assert.ok(Math.abs(desktop[0]-target[0])<Math.abs(mobile[0]-target[0]));
 });
+
+import { transitionMix } from "./camera.mjs";
+
+test("semantic transitions blend only near boundary and reverse identically",()=>{
+  assert.equal(transitionMix(0),0);
+  assert.equal(transitionMix(.5),0);
+  assert.equal(transitionMix(.83),0);
+  assert.equal(transitionMix(1),1);
+  assert.ok(transitionMix(.92)>0 && transitionMix(.92)<1);
+  assert.equal(transitionMix(.92),transitionMix(.92));
+});

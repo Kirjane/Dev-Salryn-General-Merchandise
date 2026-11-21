@@ -40,6 +40,16 @@ html, body { overscroll-behavior-y: auto; }
   backface-visibility:hidden;
   contain:layout style paint;
 }
+
+.cinema-camera .cinema-ui-layer {
+  position:absolute;
+  inset:0;
+  width:920px;
+  height:555px;
+  pointer-events:none;
+  will-change:opacity;
+}
+
 .cinema-camera .salryn-window {
   width:920px;
   height:555px;
@@ -278,11 +288,12 @@ html, body { overscroll-behavior-y: auto; }
   .cinema-r3 .cinema-sticky {height:100dvh;}
   .cinema-overlay-shade{
     background:linear-gradient(180deg,
-      rgba(2,12,14,.98) 0%,
-      rgba(2,12,14,.94) 17%,
-      rgba(2,12,14,.77) 29%,
-      rgba(2,12,14,.30) 44%,
-      rgba(2,12,14,.05) 66%,
+      rgba(2,12,14,.99) 0%,
+      rgba(2,12,14,.98) 18%,
+      rgba(2,12,14,.97) 34%,
+      rgba(2,12,14,.88) 40%,
+      rgba(2,12,14,.16) 52%,
+      rgba(2,12,14,.03) 68%,
       rgba(2,12,14,.53) 90%,
       rgba(2,12,14,.90) 100%);
   }

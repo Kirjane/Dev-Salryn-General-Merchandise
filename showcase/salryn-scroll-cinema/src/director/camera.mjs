@@ -58,6 +58,11 @@ export function phraseVisibility(local) {
 }
 
 /** Deterministic click ring around the cursor during each procedural step. */
+/** Brief deterministic state blend before the next semantic scene. */
+export function transitionMix(local) {
+  return smootherstep(clamp01((local - 0.83) / 0.17));
+}
+
 export function beatClickPulse(local) {
   const x = clamp01((local - 0.47) / 0.22);
   return 4 * smootherstep(x) * (1 - smootherstep(x));

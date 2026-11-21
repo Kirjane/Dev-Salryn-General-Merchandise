@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ACTS, FILM_SOURCE_SHA } from "./scenes/manifest.js";
-import { clamp01, locateBeat, cursorBetween, fictionalLedger } from "./director/math.mjs";
-import { cameraForViewport, storyFocus, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
+import { clamp01, smootherstep, locateBeat, cursorBetween, fictionalLedger } from "./director/math.mjs";
+import { cameraForViewport, storyFocus, transitionMix, beatClickPulse, phraseVisibility, revealAt } from "./director/camera.mjs";
 
 const money = (cents: number) => "₱" + (cents / 100).toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const caseData = fictionalLedger();
@@ -140,8 +140,14 @@ export default function App() {
   const current = locateBeat(progress, ACTS.map((x) => x.weight));
   const shot = ACTS[current.index];
   const cursor = cursorBetween(shot.from, shot.to, current.local);
+  const nextShot = ACTS[current.index + 1];
+  const nextCursor = nextShot ? cursorBetween(nextShot.from, nextShot.to, 0) : cursor;
+  const transition = nextShot ? transitionMix(current.local) : 0;
   const focus = storyFocus(shot.screen, cursor, viewport.w);
-  const camera = cameraForViewport(viewport.w, viewport.h, focus, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
+  const nextFocus = nextShot ? storyFocus(nextShot.screen, nextCursor, viewport.w) : focus;
+  const cameraFocus = [focus[0] * (1 - transition) + nextFocus[0] * transition,
+    focus[1] * (1 - transition) + nextFocus[1] * transition];
+  const camera = cameraForViewport(viewport.w, viewport.h, cameraFocus, 1.02 + current.eased * (viewport.w < 720 ? 0.12 : 0.055));
   const pulse = beatClickPulse(current.local);
   const textAppearance = phraseVisibility(current.local);
   const chaptersProgress = current.index + current.local;
@@ -160,7 +166,14 @@ export default function App() {
           : <div className="cinema-camera" style={{
                 transform:"translate3d(" + camera.left + "px," + camera.top + "px,0) scale(" + camera.scale + ")"
               }}>
-              <SalrynWindow screen={shot.screen} cursor={cursor} pulse={pulse} local={current.local} actId={shot.id} />
+              <div className="cinema-ui-layer" style={{opacity:nextShot?.screen !== shot.screen ? 1-transition : 1}}>
+                <SalrynWindow screen={shot.screen} cursor={cursor} pulse={pulse} local={current.local} actId={shot.id} />
+              </div>
+              {nextShot && nextShot.screen !== shot.screen && nextShot.screen !== "none" && transition > 0 ?
+                <div className="cinema-ui-layer" style={{opacity:transition}}>
+                  <SalrynWindow screen={nextShot.screen} cursor={nextCursor} pulse={0} local={0} actId={nextShot.id} />
+                </div>
+              : null}
             </div>}
         </div>
         <div className="cinema-overlay-shade" aria-hidden="true" />
