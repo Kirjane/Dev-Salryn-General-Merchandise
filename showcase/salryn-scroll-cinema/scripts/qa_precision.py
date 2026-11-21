@@ -27,6 +27,8 @@ CASES = [
     ("receipt-passive",14,.64,None,"HIDDEN"),
     ("shift-open-passive",8,.64,None,"HIDDEN"),
     ("offline-passive",21,.64,None,"HIDDEN"),
+    ("pre-shift-dashboard",5,.64,None,"HIDDEN"),
+    ("after-day-dashboard",22,.64,None,"HIDDEN"),
 ]
 VIEWS = [(1536,864),(390,844),(320,700),(1684,1798)]
 
@@ -103,6 +105,11 @@ def main():
                         errors.append(f"{w}x{h}/{label}: phantom click pulse in focus-only scene")
                     if kind=="CLICK" and result["clickOpacity"] is not None and float(result["clickOpacity"])<0.5:
                         errors.append(f"{w}x{h}/{label}: click confirmation pulse absent")
+                if label in ["pre-shift-dashboard","after-day-dashboard"]:
+                    value=page.locator('.cinema-ui-layer[data-cinema-current] [data-cinema-target="dashboard-sales"]').inner_text()
+                    expected="₱0.00" if label=="pre-shift-dashboard" else "₱170.00"
+                    if expected not in value:
+                        errors.append(f"{w}x{h}/{label}: store-day sequence is causally wrong: {value}")
                 rows.append({"viewport":[w,h],"case":label,"target":target,"state":result})
                 if w==1684 and label in ["shift-click","checkout-confirm-click","receipt-passive"]:
                     page.screenshot(path=str(OUT/(f"tall-{label}.png")),animations="disabled")
