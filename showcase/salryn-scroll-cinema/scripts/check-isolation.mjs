@@ -1,8 +1,9 @@
 // Offline, source-only defense-in-depth scan; not a substitute for browser network monitoring.
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../src/", import.meta.url);
+const root = fileURLToPath(new URL("../src/", import.meta.url));
 const files = [];
 async function walk(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -26,7 +27,7 @@ const violations = [];
 for (const file of files) {
   const contents = await readFile(file, "utf8");
   for (const item of forbidden) if (item.expression.test(contents)) {
-    violations.push(relative(new URL("..", root).pathname, file) + " :: " + item.name);
+    violations.push(relative(root, file) + " :: " + item.name);
   }
 }
 if (violations.length) {
