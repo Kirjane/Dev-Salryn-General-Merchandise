@@ -289,6 +289,14 @@ public sealed class HostOperatorCheckoutApiService
                     "Product was not found or is inactive.");
             }
 
+            if (!product.UnitAllowsDecimalQuantity && line.QuantityX1000 % 1000L != 0)
+            {
+                return Fail(
+                    "HostOperator.Checkout.FractionalQuantityNotAllowed",
+                    HostOperatorCheckoutStatus.ValidationFailed,
+                    $"Unit '{product.UnitName}' requires whole-number checkout quantities.");
+            }
+
             lines.Add(new PosCheckoutLineInput(
                 product.Id,
                 product.Name,

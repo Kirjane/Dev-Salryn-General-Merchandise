@@ -267,6 +267,13 @@ public sealed class InventoryManagementApiService
                 "Product is not configured for stock tracking."));
         }
 
+        if (!product.UnitAllowsDecimalQuantity && !quantityResult.Value.IsWholeNumber)
+        {
+            return Result<InventoryWriteInput>.Fail(Error.Validation(
+                "Inventory.FractionalQuantityNotAllowed",
+                $"Unit '{product.UnitName}' requires whole-number quantities."));
+        }
+
         return Result<InventoryWriteInput>.Success(new InventoryWriteInput(
             product,
             quantityResult.Value,

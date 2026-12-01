@@ -33,7 +33,8 @@ internal static class ReadModelMapper
             model.StockOnHand.ToUnits(),
             model.ReorderLevel.ToUnits(),
             model.TrackStock,
-            model.IsActive);
+            model.IsActive,
+            model.UnitAllowsDecimalQuantity);
 
     public static ProductListItemResponse ToProductListItem(ProductDetailReadModel model) =>
         new(
@@ -49,7 +50,8 @@ internal static class ReadModelMapper
             model.StockOnHand.ToUnits(),
             model.ReorderLevel.ToUnits(),
             model.TrackStock,
-            model.IsActive);
+            model.IsActive,
+            model.UnitAllowsDecimalQuantity);
 
     public static ProductDetailResponse ToProductDetail(ProductDetailReadModel model) =>
         new(
@@ -76,7 +78,8 @@ internal static class ReadModelMapper
             model.IsActive,
             model.Notes,
             model.CreatedAt,
-            model.UpdatedAt);
+            model.UpdatedAt,
+            model.UnitAllowsDecimalQuantity);
 
     public static CatalogOptionResponse ToCatalogOption(CategoryReadModel model) =>
         new(model.Id, model.Name, model.IsActive);
@@ -85,7 +88,7 @@ internal static class ReadModelMapper
         new(model.Id, model.Name, model.IsActive);
 
     public static CatalogOptionResponse ToCatalogOption(UnitReadModel model) =>
-        new(model.Id, model.Name, model.IsActive);
+        new(model.Id, model.Name, model.IsActive, model.Abbreviation, model.AllowsDecimalQuantity);
 
     public static LowStockProductResponse ToLowStock(LowStockProductReadModel model) =>
         new(

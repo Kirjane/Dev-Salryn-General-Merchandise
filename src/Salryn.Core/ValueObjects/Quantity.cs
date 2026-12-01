@@ -11,6 +11,8 @@ public readonly struct Quantity : IEquatable<Quantity>, IComparable<Quantity>
 
     public long ValueX1000 { get; }
 
+    public bool IsWholeNumber => ValueX1000 % 1000 == 0;
+
     public static Quantity Zero => new Quantity(0);
 
     public static Result<Quantity> FromX1000(long valueX1000)

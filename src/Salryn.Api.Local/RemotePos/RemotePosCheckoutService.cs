@@ -113,6 +113,12 @@ public sealed class RemotePosCheckoutService
                 "Product was not found or is inactive on the host.");
         }
 
+        if (!product.UnitAllowsDecimalQuantity && quantityX1000 % 1000L != 0)
+        {
+            return Fail(RemotePosCheckoutStatus.ValidationFailed, "RemotePos.Cart.FractionalQuantityNotAllowed",
+                $"Unit '{product.UnitName}' requires whole-number cart quantities.");
+        }
+
         RemotePosCart cart = _carts.GetOrAdd(session.SessionId, _ => new RemotePosCart(Guid.NewGuid()));
 
         lock (cart.Sync)
@@ -194,6 +200,12 @@ public sealed class RemotePosCheckoutService
         {
             return Fail(RemotePosCheckoutStatus.ProductUnavailable, "RemotePos.Cart.ProductUnavailable",
                 "Product was not found or is inactive on the host.");
+        }
+
+        if (!productResult.Value.UnitAllowsDecimalQuantity && quantityX1000 % 1000L != 0)
+        {
+            return Fail(RemotePosCheckoutStatus.ValidationFailed, "RemotePos.Cart.FractionalQuantityNotAllowed",
+                $"Unit '{productResult.Value.UnitName}' requires whole-number cart quantities.");
         }
 
         if (!_carts.TryGetValue(session.SessionId, out RemotePosCart? cart))

@@ -20,7 +20,8 @@ public sealed record ProductListItemResponse(
     decimal StockOnHand,
     decimal ReorderLevel,
     bool TrackStock,
-    bool IsActive);
+    bool IsActive,
+    bool UnitAllowsDecimalQuantity = false);
 
 public sealed record ProductDetailResponse(
     Guid Id,
@@ -46,12 +47,15 @@ public sealed record ProductDetailResponse(
     bool IsActive,
     string? Notes,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    bool UnitAllowsDecimalQuantity = false);
 
 public sealed record CatalogOptionResponse(
     Guid Id,
     string Name,
-    bool IsActive);
+    bool IsActive,
+    string? Abbreviation = null,
+    bool AllowsDecimalQuantity = false);
 
 public sealed record LowStockProductResponse(
     Guid ProductId,

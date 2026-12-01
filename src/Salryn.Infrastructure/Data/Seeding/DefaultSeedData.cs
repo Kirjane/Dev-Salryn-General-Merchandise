@@ -203,6 +203,7 @@ public static class DefaultSeedData
 
     public static IReadOnlyList<SeedUnit> Units { get; } = new SeedUnit[]
     {
+        // Original 8 RC1 units — IDs, names, abbreviations, and fractional flags preserved unchanged.
         new("00000000-0000-0000-0000-000000000101", "Piece", "pc", false),
         new("00000000-0000-0000-0000-000000000102", "Pack", "pack", false),
         new("00000000-0000-0000-0000-000000000103", "Box", "box", false),
@@ -210,7 +211,37 @@ public static class DefaultSeedData
         new("00000000-0000-0000-0000-000000000105", "Gram", "g", true),
         new("00000000-0000-0000-0000-000000000106", "Liter", "L", true),
         new("00000000-0000-0000-0000-000000000107", "Milliliter", "mL", true),
-        new("00000000-0000-0000-0000-000000000108", "Meter", "m", true)
+        new("00000000-0000-0000-0000-000000000108", "Meter", "m", true),
+
+        // RC2 General Merchandise discrete count units (AllowsDecimalQuantity = false).
+        new("00000000-0000-0000-0000-000000000109", "Ream", "rm", false),
+        new("00000000-0000-0000-0000-000000000110", "Sheet", "sht", false),
+        new("00000000-0000-0000-0000-000000000111", "Pad", "pad", false),
+        new("00000000-0000-0000-0000-000000000112", "Book", "bk", false),
+        new("00000000-0000-0000-0000-000000000113", "Roll", "roll", false),
+        new("00000000-0000-0000-0000-000000000114", "Bundle", "bdl", false),
+        new("00000000-0000-0000-0000-000000000115", "Bag", "bag", false),
+        new("00000000-0000-0000-0000-000000000116", "Sack", "sack", false),
+        new("00000000-0000-0000-0000-000000000117", "Carton", "ctn", false),
+        new("00000000-0000-0000-0000-000000000118", "Case", "cs", false),
+        new("00000000-0000-0000-0000-000000000119", "Pouch", "pch", false),
+        new("00000000-0000-0000-0000-000000000120", "Bottle", "btl", false),
+        new("00000000-0000-0000-0000-000000000121", "Can", "can", false),
+        new("00000000-0000-0000-0000-000000000122", "Jar", "jar", false),
+        new("00000000-0000-0000-0000-000000000123", "Tube", "tube", false),
+        new("00000000-0000-0000-0000-000000000124", "Set", "set", false),
+        new("00000000-0000-0000-0000-000000000125", "Pair", "pr", false),
+        new("00000000-0000-0000-0000-000000000126", "Dozen", "doz", false),
+        new("00000000-0000-0000-0000-000000000127", "Spool", "spl", false),
+        new("00000000-0000-0000-0000-000000000128", "Tray", "tray", false),
+
+        // RC2 General Merchandise measurement units (AllowsDecimalQuantity = true).
+        new("00000000-0000-0000-0000-000000000129", "Milligram", "mg", true),
+        new("00000000-0000-0000-0000-000000000130", "Millimeter", "mm", true),
+        new("00000000-0000-0000-0000-000000000131", "Centimeter", "cm", true),
+        new("00000000-0000-0000-0000-000000000132", "Inch", "in", true),
+        new("00000000-0000-0000-0000-000000000133", "Foot", "ft", true),
+        new("00000000-0000-0000-0000-000000000134", "Yard", "yd", true)
     };
 
     public static IReadOnlyList<SeedCategory> Categories { get; } = new SeedCategory[]

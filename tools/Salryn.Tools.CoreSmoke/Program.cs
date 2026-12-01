@@ -129,6 +129,7 @@ public static class Program
         RmoBirM10OfficialSourceAcquisitionChecks.Run();
         RmoBirM11GuardedLivePostingCandidateChecks.Run();
         RmoBirQa1RealMachineDatabaseChecks.Run();
+        GmRc2UomExpansionChecks.RunAsync().GetAwaiter().GetResult();
         RmoBirTradM1TaxInvoicePolicyChecks.Run();
         RmoBirTradM2AtomicOfficialPostingChecks.Run();
         RmoBirTradM3InvoiceOutputChecks.Run();
@@ -455,6 +456,9 @@ public static class Program
                 return;
             case "rmo-bir-qa1-real-db":
                 RmoBirQa1RealMachineDatabaseChecks.Run();
+                return;
+            case "gm-rc2-uom":
+                GmRc2UomExpansionChecks.RunAsync().GetAwaiter().GetResult();
                 return;
             case "rmo-bir-trad-tax-invoice-policy":
                 RmoBirTradM1TaxInvoicePolicyChecks.Run();
