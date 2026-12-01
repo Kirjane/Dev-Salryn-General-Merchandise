@@ -421,6 +421,13 @@ public sealed class TrustedPosCheckoutSaleBuilder : ITrustedPosCheckoutSaleBuild
                 "Checkout product does not allow line discounts."));
         }
 
+        if (!product.UnitAllowsDecimalQuantity && line.QuantityX1000 % 1000L != 0)
+        {
+            return Result<ResolvedCheckoutLineSnapshot>.Fail(Error.Validation(
+                "CheckoutBoundary.FractionalQuantityNotAllowed",
+                $"Unit '{product.UnitName}' requires whole-number checkout quantities."));
+        }
+
         // Kirch: why - official and standard completion both re-read persisted product facts before any sale can be built.
         return Result<ResolvedCheckoutLineSnapshot>.Success(
             new ResolvedCheckoutLineSnapshot(

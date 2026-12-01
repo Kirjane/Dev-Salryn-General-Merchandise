@@ -7,6 +7,7 @@ using Salryn.Api.Local.Services;
 using Salryn.Composition.Local;
 using Salryn.Core.Common;
 using Salryn.Core.Models;
+using Salryn.Core.Models.ProcureToPay;
 using Salryn.Core.ReadModels;
 using Salryn.Core.Security;
 using Salryn.Core.Services;
@@ -87,8 +88,13 @@ public static class GmRc2UomExpansionChecks
         {
             await VerifyCleanDatabaseAndIdempotenceAsync(labRoot).ConfigureAwait(false);
             await VerifyPopulatedRc1ToRc2UpgradeWith268ProductsAsync(labRoot).ConfigureAwait(false);
-            await VerifyDuplicateUnitConflictSafetyAsync(labRoot).ConfigureAwait(false);
+            await VerifyDuplicateAndIncompatibleMigrationCollisionsAsync(labRoot).ConfigureAwait(false);
             await VerifyOperationalConsumersAndQuantityValidationAsync(labRoot).ConfigureAwait(false);
+            await VerifyR01ProcurementAndLpiEnforcementAsync(labRoot).ConfigureAwait(false);
+            await VerifyR02CustomerOrdersAndQuotationsAsync(labRoot).ConfigureAwait(false);
+            await VerifyR03ProductUnitEditFenceAndSharedCheckoutBoundaryAsync(labRoot).ConfigureAwait(false);
+            await VerifyR04LegacyFractionalCountCompatibilityAsync(labRoot).ConfigureAwait(false);
+            await VerifyR05SubUnitAndMultiLineHalfCentDigitalCheckoutAsync(labRoot).ConfigureAwait(false);
         }
         finally
         {
@@ -298,16 +304,15 @@ public static class GmRc2UomExpansionChecks
         Console.WriteLine($"[GM-RC2-UOM] 3. Populated RC1 (v32) -> RC2 (v33) upgrade PASS (268/268 products hash={postUpgradeProductsHash[..12]}..., history/settings/license retained, v33 backup+restore verified).");
     }
 
-    private static async Task VerifyDuplicateUnitConflictSafetyAsync(string labRoot)
+    private static async Task VerifyDuplicateAndIncompatibleMigrationCollisionsAsync(string labRoot)
     {
-        DbPaths paths = CreateLabPaths(labRoot, "duplicate-unit-conflict");
-        paths.EnsureDirectories();
-        SqliteConnectionFactory factory = new(paths);
-
-        // Migrate through v32 and pre-insert a custom "Ream" row with a different ID before v33 runs
-        new MigrationRunner(factory, GetMigrationsThrough32()).RunPendingMigrations();
+        // R06-A: Compatible existing custom-ID Ream row (discrete, active, non-colliding abbreviation) is preserved untouched.
+        DbPaths compatiblePaths = CreateLabPaths(labRoot, "r06-compatible-ream");
+        compatiblePaths.EnsureDirectories();
+        SqliteConnectionFactory compatibleFactory = new(compatiblePaths);
+        new MigrationRunner(compatibleFactory, GetMigrationsThrough32()).RunPendingMigrations();
         string customReamId = "99999999-9999-9999-9999-999999999109";
-        using (SqliteConnection conn = factory.CreateConnection())
+        using (SqliteConnection conn = compatibleFactory.CreateConnection())
         {
             conn.Open();
             SqlitePragma.Apply(conn);
@@ -318,15 +323,56 @@ public static class GmRc2UomExpansionChecks
             tx.Commit();
         }
 
-        // Upgrade to v33 must NOT throw on UNIQUE(name) conflict and must preserve the pre-existing custom row
-        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(compatiblePaths);
         await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+        Require(QueryInt(compatiblePaths.DatabasePath, "SELECT MAX(version) FROM schema_migrations;") == 33, "Compatible custom Ream must upgrade to v33.");
+        Require(QueryString(compatiblePaths.DatabasePath, "SELECT id FROM units WHERE name = 'Ream';") == customReamId, "Compatible custom Ream ID must be preserved.");
+        Require(QueryInt(compatiblePaths.DatabasePath, "SELECT COUNT(*) FROM units;") == 34, "Compatible upgrade must yield 34 units.");
 
-        Require(QueryInt(paths.DatabasePath, "SELECT MAX(version) FROM schema_migrations;") == 33, "Migration 33 must succeed despite pre-existing unit name.");
-        Require(QueryString(paths.DatabasePath, "SELECT id FROM units WHERE name = 'Ream';") == customReamId, "Pre-existing Ream unit ID must be preserved untouched.");
-        Require(QueryInt(paths.DatabasePath, "SELECT COUNT(*) FROM units;") == 34, "Total units should be 34 (1 pre-existing Ream + 33 inserted).");
+        // R06-B..E: Incompatible collisions must throw, roll back, and NOT record version 33.
+        (string CaseName, string InsertSql)[] incompatibleCases =
+        {
+            ("r06-incompat-flag", "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ('99999999-9999-9999-9999-999999999201', 'Ream', 'rm', 1, 1);"),
+            ("r06-incompat-inactive", "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ('99999999-9999-9999-9999-999999999202', 'Ream', 'rm', 0, 0);"),
+            ("r06-incompat-id", "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ('00000000-0000-0000-0000-000000000109', 'CustomWidget', 'cw', 0, 1);"),
+            ("r06-incompat-abbrev", "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ('99999999-9999-9999-9999-999999999204', 'CustomMetric', 'RM', 0, 1);")
+        };
 
-        Console.WriteLine("[GM-RC2-UOM] 4. Duplicate unit name conflict safety PASS (non-destructive INSERT OR IGNORE preserved pre-existing row).");
+        foreach (var (caseName, insertSql) in incompatibleCases)
+        {
+            DbPaths badPaths = CreateLabPaths(labRoot, caseName);
+            badPaths.EnsureDirectories();
+            SqliteConnectionFactory badFactory = new(badPaths);
+            new MigrationRunner(badFactory, GetMigrationsThrough32()).RunPendingMigrations();
+            using (SqliteConnection conn = badFactory.CreateConnection())
+            {
+                conn.Open();
+                SqlitePragma.Apply(conn);
+                using SqliteTransaction tx = conn.BeginTransaction();
+                Exec(conn, tx, insertSql);
+                tx.Commit();
+            }
+
+            int preCount = QueryInt(badPaths.DatabasePath, "SELECT COUNT(*) FROM units;");
+            bool threw = false;
+            try
+            {
+                new MigrationRunner(badFactory, GetMigrationsThrough32().Concat(new IDatabaseMigration[] { new GeneralMerchandiseUnitsExpansionMigration() }))
+                    .RunPendingMigrations();
+            }
+            catch (InvalidOperationException)
+            {
+                threw = true;
+            }
+
+            Require(threw, $"Expected Migration 33 to refuse incompatible case '{caseName}'.");
+            Require(QueryInt(badPaths.DatabasePath, "SELECT MAX(version) FROM schema_migrations;") == 32,
+                $"Migration 33 must NOT be recorded after failure in '{caseName}'.");
+            Require(QueryInt(badPaths.DatabasePath, "SELECT COUNT(*) FROM units;") == preCount,
+                $"Migration 33 rollback must leave unit count unchanged in '{caseName}'.");
+        }
+
+        Console.WriteLine("[GM-RC2-UOM] 4. UOM-R06 Migration 33 collision checks PASS (compatible preserved; flag/inactive/ID/abbreviation collisions refused with rollback and no v33 advancement).");
     }
 
     private static async Task VerifyOperationalConsumersAndQuantityValidationAsync(string labRoot)
@@ -531,6 +577,408 @@ public static class GmRc2UomExpansionChecks
         Require(apiYard is not null && apiYard.Abbreviation == "yd" && apiYard.AllowsDecimalQuantity, "API Yard option metadata mismatch.");
 
         Console.WriteLine("[GM-RC2-UOM] 5. Operational consumers & quantity validation PASS (Products, Fast Add, Inventory, Host POS Checkout, Receipt snapshots, LPI Foundation, API Catalog).");
+    }
+
+    private static async Task VerifyR01ProcurementAndLpiEnforcementAsync(string labRoot)
+    {
+        DbPaths paths = CreateLabPaths(labRoot, "r01-procurement-lpi");
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+
+        Guid requesterId = Guid.NewGuid();
+        Guid approverId = Guid.NewGuid();
+        using (SqliteConnection conn = comp.ConnectionFactory.CreateConnection())
+        {
+            conn.Open();
+            SqlitePragma.Apply(conn);
+            using SqliteTransaction tx = conn.BeginTransaction();
+            string now = DateTimeOffset.UtcNow.ToString("O");
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'lpi_req', 'LPI Req', 'h', $r, 1, $now);",
+                ("$id", requesterId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'lpi_app', 'LPI App', 'h', $r, 1, $now);",
+                ("$id", approverId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            tx.Commit();
+        }
+
+        Guid reamId = Guid.Parse("00000000-0000-0000-0000-000000000109");
+        Guid yardId = Guid.Parse("00000000-0000-0000-0000-000000000134");
+        ProductManagementApiService prodSvc = new(comp);
+        var reamProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("A4 Ream LPI", "4801110000001", reamId, null, null, 250m, 180m, 2m)).ConfigureAwait(false), "R01.CreateReam");
+        var yardProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Clear Yard LPI", "4801110000002", yardId, null, null, 50m, 30m, 1.5m)).ConfigureAwait(false), "R01.CreateYard");
+
+        SqliteProcureToPayService lpi = new(comp.ConnectionFactory);
+        var supplier = RequireSuccess(await lpi.CreateSupplierAsync(new CreateLpiSupplierRequest(
+            "SUP-UOM", "GM Paper Supply", "Juan", "09170000001", "sup@example.com", "Manila", "123-456", 30, 3, null, approverId)).ConfigureAwait(false), "R01.Supplier");
+
+        // 1. PR create fractional Ream rejected, 0 PR rows created
+        var badPr = await lpi.CreatePurchaseRequisitionAsync(new CreatePurchaseRequisitionRequest(
+            "Store", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), "Normal", "Restock", null, true,
+            new[] { new CreatePurchaseRequisitionLineInput(reamProd.Product.Id, null, "A4 Ream LPI", null, PurchaseClassifications.Resale, "Ream", 500L, 18000L, supplier.Id, null, null) },
+            requesterId)).ConfigureAwait(false);
+        Require(badPr.IsFailure && badPr.ErrorDetail.Code == "Lpi.Requisition.FractionalQuantityNotAllowed", $"R01 PR fractional Ream should fail, got {badPr.ErrorDetail.Code}");
+        Require(QueryInt(paths.DatabasePath, "SELECT COUNT(*) FROM purchase_requisitions;") == 0, "Rejected PR must leave 0 PR rows.");
+
+        // 2. Valid whole Ream PR created, fractional approval override rejected
+        var validPr = RequireSuccess(await lpi.CreatePurchaseRequisitionAsync(new CreatePurchaseRequisitionRequest(
+            "Store", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), "Normal", "Restock", null, true,
+            new[] { new CreatePurchaseRequisitionLineInput(reamProd.Product.Id, null, "A4 Ream LPI", null, PurchaseClassifications.Resale, "Ream", 2000L, 18000L, supplier.Id, null, null) },
+            requesterId)).ConfigureAwait(false), "R01.ValidReamPr");
+
+        var badApprove = await lpi.ReviewPurchaseRequisitionAsync(new ReviewPurchaseRequisitionRequest(
+            validPr.Id, "Approve", "Partial", new[] { new ReviewPurchaseRequisitionLineDecision(validPr.Lines[0].Id, 1500L) }, approverId)).ConfigureAwait(false);
+        Require(badApprove.IsFailure && badApprove.ErrorDetail.Code == "Lpi.Requisition.FractionalQuantityNotAllowed",
+            $"R01 fractional approval override should fail, got {badApprove.ErrorDetail.Code}");
+
+        // 3. PO create fractional Ream rejected
+        var badPo = await lpi.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(
+            supplier.Id, null, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), null, 30, 0L, null, "Direct restock PO", true,
+            new[] { new CreatePurchaseOrderLineInput(null, reamProd.Product.Id, null, "A4 Ream LPI", PurchaseClassifications.Resale, "Ream", 1500L, 18000L, 0L, 0, null) },
+            approverId)).ConfigureAwait(false);
+        Require(badPo.IsFailure && badPo.ErrorDetail.Code == "Lpi.PurchaseOrder.FractionalQuantityNotAllowed",
+            $"R01 fractional PO should fail, got {badPo.ErrorDetail.Code}");
+
+        // 4. Valid 2-Ream PO -> fractional 0.5 Ream RR rejected with 0 stock/RR written
+        var validPo = RequireSuccess(await lpi.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(
+            supplier.Id, null, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), null, 30, 0L, null, "Direct restock PO", true,
+            new[] { new CreatePurchaseOrderLineInput(null, reamProd.Product.Id, null, "A4 Ream LPI", PurchaseClassifications.Resale, "Ream", 2000L, 18000L, 0L, 0, null) },
+            approverId)).ConfigureAwait(false), "R01.ValidReamPo");
+
+        var badRr = await lpi.CreateReceivingReportAsync(new CreateReceivingReportRequest(
+            validPo.Id, null, "DR-BAD-01", null, null, null, true, null, null, null, null,
+            new[] { new CreateReceivingReportLineInput(validPo.Lines[0].Id, 500L, 500L, 0L, null, null, null, null) },
+            requesterId)).ConfigureAwait(false);
+        Require(badRr.IsFailure && badRr.ErrorDetail.Code == "Lpi.Receiving.FractionalQuantityNotAllowed",
+            $"R01 fractional RR should fail, got {badRr.ErrorDetail.Code}");
+        Require(QueryInt(paths.DatabasePath, "SELECT stock_on_hand_x1000 FROM products WHERE id = '" + reamProd.Product.Id.ToString("D") + "';") == 0,
+            "Rejected fractional RR must not modify stock.");
+
+        // 5. Valid 2-Ream RR succeeds -> fractional 0.5 Ream stock count and 0.5 Ream supplier return rejected
+        var validRr = RequireSuccess(await lpi.CreateReceivingReportAsync(new CreateReceivingReportRequest(
+            validPo.Id, null, "DR-OK-01", null, null, null, true, null, null, null, null,
+            new[] { new CreateReceivingReportLineInput(validPo.Lines[0].Id, 2000L, 2000L, 0L, null, null, null, null) },
+            requesterId)).ConfigureAwait(false), "R01.ValidReamRr");
+
+        var badCount = await lpi.RecordStockCountAdjustmentAsync(new RecordStockCountAdjustmentRequest(
+            reamProd.Product.Id, null, 500L, "CYCLE_COUNT", "Bad fractional count", requesterId, approverId)).ConfigureAwait(false);
+        Require(badCount.IsFailure && badCount.ErrorDetail.Code == "Lpi.Adjustment.FractionalQuantityNotAllowed",
+            $"R01 fractional stock count should fail, got {badCount.ErrorDetail.Code}");
+
+        var badReturn = await lpi.CreateSupplierReturnAsync(new CreateSupplierReturnRequest(
+            validRr.Id, null, "Damaged", new[] { new CreateSupplierReturnLineInput(validRr.Lines[0].Id, 500L, "Bad fractional return") },
+            requesterId, approverId)).ConfigureAwait(false);
+        Require(badReturn.IsFailure && badReturn.ErrorDetail.Code == "Lpi.SupplierReturn.FractionalQuantityNotAllowed",
+            $"R01 fractional supplier return should fail, got {badReturn.ErrorDetail.Code}");
+
+        // 6. Positive measurement path: fractional Yard PR -> Approve -> PO -> RR -> Stock Count -> Return succeeds
+        var yardPr = RequireSuccess(await lpi.CreatePurchaseRequisitionAsync(new CreatePurchaseRequisitionRequest(
+            "Store", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), "Normal", "Yard stock", null, true,
+            new[] { new CreatePurchaseRequisitionLineInput(yardProd.Product.Id, null, "Clear Yard LPI", null, PurchaseClassifications.Resale, "Yard", 5500L, 3000L, supplier.Id, null, null) },
+            requesterId)).ConfigureAwait(false), "R01.YardPr");
+        RequireSuccess(await lpi.ReviewPurchaseRequisitionAsync(new ReviewPurchaseRequisitionRequest(
+            yardPr.Id, "Approve", "Approved 4.5 yd", new[] { new ReviewPurchaseRequisitionLineDecision(yardPr.Lines[0].Id, 4500L) }, approverId)).ConfigureAwait(false), "R01.YardApprove");
+        var yardPo = RequireSuccess(await lpi.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(
+            supplier.Id, yardPr.Id, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), null, 30, 0L, null, null, true,
+            new[] { new CreatePurchaseOrderLineInput(yardPr.Lines[0].Id, yardProd.Product.Id, null, "Clear Yard LPI", PurchaseClassifications.Resale, "Yard", 4500L, 3000L, 0L, 0, null) },
+            approverId)).ConfigureAwait(false), "R01.YardPo");
+        var yardRr = RequireSuccess(await lpi.CreateReceivingReportAsync(new CreateReceivingReportRequest(
+            yardPo.Id, null, "DR-YD-01", null, null, null, true, null, null, null, null,
+            new[] { new CreateReceivingReportLineInput(yardPo.Lines[0].Id, 4500L, 4500L, 0L, null, null, null, null) },
+            requesterId)).ConfigureAwait(false), "R01.YardRr");
+        RequireSuccess(await lpi.RecordStockCountAdjustmentAsync(new RecordStockCountAdjustmentRequest(
+            yardProd.Product.Id, null, 4250L, "TRIM", "Trimmed 0.25 yd", requesterId, approverId)).ConfigureAwait(false), "R01.YardCount");
+        RequireSuccess(await lpi.CreateSupplierReturnAsync(new CreateSupplierReturnRequest(
+            yardRr.Id, null, "Defect", new[] { new CreateSupplierReturnLineInput(yardRr.Lines[0].Id, 1250L, "Defective 1.25 yd") },
+            requesterId, approverId)).ConfigureAwait(false), "R01.YardReturn");
+
+        Console.WriteLine("[GM-RC2-UOM] 6. UOM-R01 Procurement & LPI enforcement PASS (PR/Approve/PO/RR/Count/Return discrete rejected cleanly; fractional Yard end-to-end PASS).");
+    }
+
+    private static async Task VerifyR02CustomerOrdersAndQuotationsAsync(string labRoot)
+    {
+        DbPaths paths = CreateLabPaths(labRoot, "r02-orders-quotes");
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+
+        Guid userId = Guid.NewGuid();
+        using (SqliteConnection conn = comp.ConnectionFactory.CreateConnection())
+        {
+            conn.Open();
+            SqlitePragma.Apply(conn);
+            using SqliteTransaction tx = conn.BeginTransaction();
+            string now = DateTimeOffset.UtcNow.ToString("O");
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'co_user', 'CO User', 'h', $r, 1, $now);",
+                ("$id", userId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            tx.Commit();
+        }
+
+        Guid reamId = Guid.Parse("00000000-0000-0000-0000-000000000109");
+        Guid yardId = Guid.Parse("00000000-0000-0000-0000-000000000134");
+        ProductManagementApiService prodSvc = new(comp);
+        var reamProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Bond Ream CO", "4802220000001", reamId, null, null, 220m, 170m, 1m)).ConfigureAwait(false), "R02.Ream");
+        var yardProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Vinyl Yard CO", "4802220000002", yardId, null, null, 80m, 50m, 1.5m)).ConfigureAwait(false), "R02.Yard");
+
+        SqliteCustomerOrdersAndQuotesService coSvc = new(comp.ConnectionFactory);
+
+        // Reject fractional Ream quotation & mismatched unit snapshot
+        var badQuoteQty = await coSvc.CreateQuotationAsync(userId, "CO User", new CreateCustomerQuotationRequest("Client A", null, null, 0L, null,
+            new[] { new CreateCustomerQuotationLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "Ream", 500L, 22000L, 0L) })).ConfigureAwait(false);
+        Require(badQuoteQty.IsFailure && badQuoteQty.ErrorDetail.Code == "Quotation.FractionalQuantityNotAllowed", $"R02 bad quote qty: {badQuoteQty.ErrorDetail.Code}");
+
+        var badQuoteUnit = await coSvc.CreateQuotationAsync(userId, "CO User", new CreateCustomerQuotationRequest("Client A", null, null, 0L, null,
+            new[] { new CreateCustomerQuotationLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "Piece", 2000L, 22000L, 0L) })).ConfigureAwait(false);
+        Require(badQuoteUnit.IsFailure && badQuoteUnit.ErrorDetail.Code == "Quotation.UnitSnapshotMismatch", $"R02 bad quote unit: {badQuoteUnit.ErrorDetail.Code}");
+
+        // Reject fractional Ream order & mismatched unit snapshot
+        var badOrderQty = await coSvc.CreateOrderAsync(userId, "CO User", new CreateCustomerOrderRequest(null, "Client B", null, null, null,
+            new[] { new CreateCustomerOrderLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "Ream", 500L, 22000L) })).ConfigureAwait(false);
+        Require(badOrderQty.IsFailure && badOrderQty.ErrorDetail.Code == "CustomerOrder.FractionalQuantityNotAllowed", $"R02 bad order qty: {badOrderQty.ErrorDetail.Code}");
+
+        var badOrderUnit = await coSvc.CreateOrderAsync(userId, "CO User", new CreateCustomerOrderRequest(null, "Client B", null, null, null,
+            new[] { new CreateCustomerOrderLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "Box", 2000L, 22000L) })).ConfigureAwait(false);
+        Require(badOrderUnit.IsFailure && badOrderUnit.ErrorDetail.Code == "CustomerOrder.UnitSnapshotMismatch", $"R02 bad order unit: {badOrderUnit.ErrorDetail.Code}");
+
+        // Positive: valid Ream + fractional Yard quotation & order succeed with canonical authoritative unit snapshot
+        var okQuote = RequireSuccess(await coSvc.CreateQuotationAsync(userId, "CO User", new CreateCustomerQuotationRequest("Client C", null, null, 0L, null,
+            new[]
+            {
+                new CreateCustomerQuotationLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "ream", 2000L, 22000L, 0L),
+                new CreateCustomerQuotationLineRequest(yardProd.Product.Id, "Vinyl Yard CO", null, "yard", 1500L, 8000L, 0L)
+            })).ConfigureAwait(false), "R02.ValidQuote");
+        Require(okQuote.Lines[0].UnitNameSnapshot == "Ream" && okQuote.Lines[1].UnitNameSnapshot == "Yard", "Quotation must persist canonical authoritative unit name.");
+
+        var okOrder = RequireSuccess(await coSvc.CreateOrderAsync(userId, "CO User", new CreateCustomerOrderRequest(null, "Client C", null, null, null,
+            new[]
+            {
+                new CreateCustomerOrderLineRequest(reamProd.Product.Id, "Bond Ream CO", null, "ream", 2000L, 22000L),
+                new CreateCustomerOrderLineRequest(yardProd.Product.Id, "Vinyl Yard CO", null, "yard", 1500L, 8000L)
+            })).ConfigureAwait(false), "R02.ValidOrder");
+        Require(okOrder.Lines[0].UnitNameSnapshot == "Ream" && okOrder.Lines[1].UnitNameSnapshot == "Yard", "Order must persist canonical authoritative unit name.");
+
+        Console.WriteLine("[GM-RC2-UOM] 7. UOM-R02 Customer Orders & Quotations PASS (fractional discrete & mismatched unit snapshot rejected; valid discrete+measurement persisted with authoritative unit).");
+    }
+
+    private static async Task VerifyR03ProductUnitEditFenceAndSharedCheckoutBoundaryAsync(string labRoot)
+    {
+        DbPaths paths = CreateLabPaths(labRoot, "r03-unit-fence");
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+
+        Guid userId = Guid.NewGuid();
+        using (SqliteConnection conn = comp.ConnectionFactory.CreateConnection())
+        {
+            conn.Open();
+            SqlitePragma.Apply(conn);
+            using SqliteTransaction tx = conn.BeginTransaction();
+            string now = DateTimeOffset.UtcNow.ToString("O");
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'r03_user', 'R03 User', 'h', $r, 1, $now);",
+                ("$id", userId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            Exec(conn, tx, "INSERT INTO store_settings (id, store_name, currency_label, receipt_width_mm, tax_mode_enabled, shift_mode_enabled, allow_negative_stock, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000501', 'R03 Store', 'PHP', 80, 0, 1, 0, $now, $now);", ("$now", now));
+            tx.Commit();
+        }
+
+        LocalApiSession session = new("sess-r03", userId, "r03_user", "R03 User", "Admin", Guid.Parse(DefaultSeedData.AdminRoleId), UserStatus.Active, DefaultSeedData.AdminPermissions, DateTimeOffset.UtcNow);
+        Guid reamId = Guid.Parse("00000000-0000-0000-0000-000000000109");
+        Guid yardId = Guid.Parse("00000000-0000-0000-0000-000000000134");
+        Guid rollId = Guid.Parse("00000000-0000-0000-0000-000000000113");
+
+        ProductManagementApiService prodSvc = new(comp);
+        InventoryManagementApiService invSvc = new(comp);
+
+        // Eligible zero-stock, no-history product: unit change Yard -> Ream MUST succeed
+        var cleanProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Clean Zero Stock", "4803330000001", yardId, null, null, 50m, 30m, 2m)).ConfigureAwait(false), "R03.CleanCreate");
+        var eligibleUpdate = RequireSuccess(await prodSvc.UpdateAsync(cleanProd.Product.Id, new ProductManagementWriteRequest("Clean Zero Stock", "4803330000001", reamId, null, null, 50m, 30m, 2m)).ConfigureAwait(false), "R03.EligibleUnitChange");
+        Require(eligibleUpdate.Product.UnitName == "Ream", "Eligible zero-stock/no-history unit edit must succeed.");
+
+        // Stocked product: unit change Yard -> Ream MUST be refused transactionally
+        var stockedProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Stocked Yard Item", "4803330000002", yardId, null, null, 50m, 30m, 2m)).ConfigureAwait(false), "R03.StockedCreate");
+        RequireSuccess(await invSvc.StockInAsync(new StockInRequest(stockedProd.Product.Id, 10.5m, "Opening", "REF-1"), session).ConfigureAwait(false), "R03.StockIn");
+
+        var blockedUpdate = await prodSvc.UpdateAsync(stockedProd.Product.Id, new ProductManagementWriteRequest("Stocked Yard Item", "4803330000002", reamId, null, null, 50m, 30m, 2m)).ConfigureAwait(false);
+        Require(blockedUpdate.IsFailure && blockedUpdate.ErrorDetail.Code == "Products.UnitChangeBlockedByStockOrHistory",
+            $"Expected unit change block on stocked product, got: {blockedUpdate.ErrorDetail.Code}");
+
+        // Zero-stock product with open customer order commitment: unit change MUST also be refused
+        var committedProd = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Committed Item", "4803330000003", reamId, null, null, 200m, 150m, 1m)).ConfigureAwait(false), "R03.CommittedCreate");
+        SqliteCustomerOrdersAndQuotesService coSvc = new(comp.ConnectionFactory);
+        RequireSuccess(await coSvc.CreateOrderAsync(userId, "R03 User", new CreateCustomerOrderRequest(null, "Buyer", null, null, null,
+            new[] { new CreateCustomerOrderLineRequest(committedProd.Product.Id, "Committed Item", null, "Ream", 2000L, 20000L) })).ConfigureAwait(false), "R03.OpenOrder");
+
+        var blockedByCommitment = await prodSvc.UpdateAsync(committedProd.Product.Id, new ProductManagementWriteRequest("Committed Item", "4803330000003", rollId, null, null, 200m, 150m, 1m)).ConfigureAwait(false);
+        Require(blockedByCommitment.IsFailure && blockedByCommitment.ErrorDetail.Code == "Products.UnitChangeBlockedByStockOrHistory",
+            $"Expected unit change block on open-commitment product, got: {blockedByCommitment.ErrorDetail.Code}");
+
+        // Shared TrustedPosCheckoutSaleBuilder direct check (stale-cart bypass defense for Remote/Host checkout)
+        var builder = new TrustedPosCheckoutSaleBuilder(comp.ProductReadRepository);
+        var directFractional = await builder.BuildAsync(new PosCheckoutApplicationRequest(
+            CashierUserId: userId,
+            CashierSessionId: Guid.NewGuid(),
+            ReceiptNumber: "SLRN-R03-0001",
+            Lines: new[] { new PosCheckoutLineInput(cleanProd.Product.Id, "Clean Zero Stock", "4803330000001", "Ream", 500L, 5000L, 3000L, 0L, false, ProductTaxClassification.Vatable) },
+            Payments: new[] { new PosCheckoutPaymentInput(PaymentMethod.Cash, 2500L) },
+            SaleDiscountCents: 0L,
+            TaxCents: 0L,
+            ReceiptSnapshot: null,
+            SaleDate: DateTimeOffset.UtcNow,
+            CashierDisplayName: "R03 User")).ConfigureAwait(false);
+        Require(directFractional.IsFailure && directFractional.ErrorDetail.Code == "CheckoutBoundary.FractionalQuantityNotAllowed",
+            $"Expected shared checkout builder to reject fractional discrete qty, got: {directFractional.ErrorDetail.Code}");
+
+        Console.WriteLine("[GM-RC2-UOM] 8. UOM-R03 Product unit-edit fence & shared checkout boundary PASS.");
+    }
+
+    private static async Task VerifyR04LegacyFractionalCountCompatibilityAsync(string labRoot)
+    {
+        DbPaths paths = CreateLabPaths(labRoot, "r04-legacy-fractional");
+        paths.EnsureDirectories();
+        SqliteConnectionFactory factory = new(paths);
+        new MigrationRunner(factory, GetMigrationsThrough32()).RunPendingMigrations();
+
+        Guid userId = Guid.NewGuid();
+        Guid legacyProdId = Guid.NewGuid();
+        Guid legacySaleId = Guid.NewGuid();
+        string pieceId = "00000000-0000-0000-0000-000000000101";
+        string now = "2026-11-30T10:00:00.0000000Z";
+
+        using (SqliteConnection conn = factory.CreateConnection())
+        {
+            conn.Open();
+            SqlitePragma.Apply(conn);
+            using SqliteTransaction tx = conn.BeginTransaction();
+            foreach (var u in OriginalEightUnits)
+            {
+                Exec(conn, tx, "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ($id, $n, $a, $d, 1);",
+                    ("$id", u.Id), ("$n", u.Name), ("$a", u.Abbreviation), ("$d", u.AllowsDecimal ? 1 : 0));
+            }
+            Exec(conn, tx, "INSERT INTO roles (id, name, is_system_role, created_at) VALUES ($id, 'Admin', 1, $now);", ("$id", DefaultSeedData.AdminRoleId), ("$now", now));
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'r04_admin', 'R04 Admin', 'h', $r, 1, $now);",
+                ("$id", userId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            Exec(conn, tx, "INSERT INTO store_settings (id, store_name, currency_label, receipt_width_mm, tax_mode_enabled, shift_mode_enabled, allow_negative_stock, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000501', 'Legacy Store', 'PHP', 80, 0, 1, 0, $now, $now);", ("$now", now));
+
+            // Legacy RC1 Piece product with 0.5 stock and 1.5 reorder level + historical 0.5 Piece sale & movement
+            Exec(conn, tx, """
+                INSERT INTO products (id, sku, barcode, name, unit_id, cost_price_cents, selling_price_cents, stock_on_hand_x1000, reorder_level_x1000, track_stock, allow_discount, is_active, created_at)
+                VALUES ($id, 'LEG-PC-1', '4804440000001', 'Legacy Fractional Piece', $u, 500, 1000, 500, 1500, 1, 1, 1, $now);
+                """, ("$id", legacyProdId.ToString("D")), ("$u", pieceId), ("$now", now));
+            Exec(conn, tx, """
+                INSERT INTO sales (id, receipt_no, sale_date, cashier_user_id, subtotal_cents, discount_cents, tax_cents, total_cents, amount_paid_cents, change_cents, status, created_at)
+                VALUES ($sid, 'SLRN-LEG-0001', $now, $uid, 500, 0, 0, 500, 500, 0, $status, $now);
+                """, ("$sid", legacySaleId.ToString("D")), ("$now", now), ("$uid", userId.ToString("D")), ("$status", (int)SaleStatus.Completed));
+            Exec(conn, tx, """
+                INSERT INTO sale_items (id, sale_id, product_id, product_name_snapshot, barcode_snapshot, unit_name_snapshot, qty_x1000, unit_price_cents, discount_cents, line_total_cents)
+                VALUES ($iid, $sid, $pid, 'Legacy Fractional Piece', '4804440000001', 'Piece', 500, 1000, 0, 500);
+                """, ("$iid", Guid.NewGuid().ToString("D")), ("$sid", legacySaleId.ToString("D")), ("$pid", legacyProdId.ToString("D")));
+            Exec(conn, tx, """
+                INSERT INTO stock_movements (id, product_id, movement_type, qty_change_x1000, cost_price_cents, reference_type, reference_id, reason, user_id, created_at)
+                VALUES ($mid, $pid, $movType, -500, 500, 'SALE', $sid, 'Legacy RC1 sale', $uid, $now);
+                """, ("$mid", Guid.NewGuid().ToString("D")), ("$pid", legacyProdId.ToString("D")), ("$movType", (int)StockMovementType.Sale), ("$sid", legacySaleId.ToString("D")), ("$uid", userId.ToString("D")), ("$now", now));
+            tx.Commit();
+        }
+
+        // Upgrade to v33: legacy fractional stock (500), reorder (1500), and sale must be preserved untouched
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+        Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{legacyProdId:D}';") == 500, "Legacy 0.5 Piece stock must be preserved.");
+        Require(QueryInt(paths.DatabasePath, $"SELECT reorder_level_x1000 FROM products WHERE id = '{legacyProdId:D}';") == 1500, "Legacy 1.5 Piece reorder must be preserved.");
+
+        LocalApiSession session = new("sess-r04", userId, "r04_admin", "R04 Admin", "Admin", Guid.Parse(DefaultSeedData.AdminRoleId), UserStatus.Active, DefaultSeedData.AdminPermissions, DateTimeOffset.UtcNow);
+        ProductManagementApiService prodSvc = new(comp);
+        InventoryManagementApiService invSvc = new(comp);
+
+        // 1. Unrelated product edit (price/name) retaining unchanged legacy reorder level 1.5 MUST succeed
+        var unrelatedEdit = RequireSuccess(await prodSvc.UpdateAsync(legacyProdId, new ProductManagementWriteRequest(
+            "Legacy Fractional Piece Renamed", "4804440000001", Guid.Parse(pieceId), null, null, 12.00m, 5.00m, 1.5m)).ConfigureAwait(false), "R04.UnrelatedEdit");
+        Require(unrelatedEdit.Product.SellingPrice == 12.00m && unrelatedEdit.Product.ReorderLevel == 1.5m, "Unrelated edit must preserve unchanged legacy reorder.");
+
+        // 2. Changing reorder level to a NEW fractional value (2.5) MUST be rejected
+        var newBadReorder = await prodSvc.UpdateAsync(legacyProdId, new ProductManagementWriteRequest(
+            "Legacy Fractional Piece Renamed", "4804440000001", Guid.Parse(pieceId), null, null, 12.00m, 5.00m, 2.5m)).ConfigureAwait(false);
+        Require(newBadReorder.IsFailure && newBadReorder.ErrorDetail.Code == "Products.FractionalQuantityNotAllowed", "New fractional reorder on Piece must be rejected.");
+
+        // 3. New fractional stock-in (0.5) and non-clearing fractional removal (0.3 leaving 0.2) MUST be rejected
+        var badStockIn = await invSvc.StockInAsync(new StockInRequest(legacyProdId, 0.5m, "Bad fractional add", "REF-BAD"), session).ConfigureAwait(false);
+        Require(badStockIn.IsFailure && badStockIn.ErrorDetail.Code == "Inventory.FractionalQuantityNotAllowed", "New fractional StockIn on Piece must be rejected.");
+
+        var badPartialRemove = await invSvc.AdjustAsync(new StockAdjustmentRequest(legacyProdId, "remove", 0.3m, "Leaves 0.2", "ADJ-BAD"), session).ConfigureAwait(false);
+        Require(badPartialRemove.IsFailure && badPartialRemove.ErrorDetail.Code == "Inventory.FractionalQuantityNotAllowed", "Non-clearing fractional removal must be rejected.");
+
+        // 4. Audited exact residual clearance (remove 0.5 -> 0 whole stock) MUST succeed
+        var clearResidual = RequireSuccess(await invSvc.AdjustAsync(new StockAdjustmentRequest(legacyProdId, "remove", 0.5m, "Audited legacy fractional residual clearance", "ADJ-CLR"), session).ConfigureAwait(false), "R04.ClearResidual");
+        Require(clearResidual.Product.StockOnHand == 0m, "Audited residual clearance must yield 0 stock.");
+
+        // 5. Historical fractional sale void reversal MUST succeed without being blocked by new discrete rule
+        SaleVoidApiService voidSvc = new(comp);
+        var voidRes = RequireSuccess(await voidSvc.VoidAsync(legacySaleId, new SaleVoidRequest("Customer return of legacy RC1 sale"), session).ConfigureAwait(false), "R04.VoidLegacySale");
+        Require(voidRes.Sale.Status == "Voided", "Legacy fractional sale void must succeed.");
+        Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{legacyProdId:D}';") == 500, "Void reversal must restore exact 500x1000 legacy quantity.");
+
+        Console.WriteLine("[GM-RC2-UOM] 9. UOM-R04 Legacy fractional count compatibility PASS (preserved on upgrade, unrelated edit allowed, residual clearance audited, legacy void preserved).");
+    }
+
+    private static async Task VerifyR05SubUnitAndMultiLineHalfCentDigitalCheckoutAsync(string labRoot)
+    {
+        DbPaths paths = CreateLabPaths(labRoot, "r05-subunit-halfcent");
+        SalrynLocalComposition comp = SalrynLocalComposition.Create(paths);
+        await comp.InitializeDatabaseAsync().ConfigureAwait(false);
+
+        Guid userId = Guid.NewGuid();
+        using (SqliteConnection conn = comp.ConnectionFactory.CreateConnection())
+        {
+            conn.Open();
+            SqlitePragma.Apply(conn);
+            using SqliteTransaction tx = conn.BeginTransaction();
+            string now = DateTimeOffset.UtcNow.ToString("O");
+            Exec(conn, tx, "INSERT INTO users (id, username, display_name, password_hash, role_id, status, created_at) VALUES ($id, 'r05_user', 'R05 User', 'h', $r, 1, $now);",
+                ("$id", userId.ToString("D")), ("$r", DefaultSeedData.AdminRoleId), ("$now", now));
+            Exec(conn, tx, "INSERT INTO store_settings (id, store_name, currency_label, receipt_width_mm, tax_mode_enabled, shift_mode_enabled, allow_negative_stock, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000501', 'R05 Store', 'PHP', 80, 0, 1, 0, $now, $now);", ("$now", now));
+            tx.Commit();
+        }
+
+        LocalApiSession session = new("sess-r05", userId, "r05_user", "R05 User", "Admin", Guid.Parse(DefaultSeedData.AdminRoleId), UserStatus.Active, DefaultSeedData.AdminPermissions, DateTimeOffset.UtcNow);
+        Guid yardId = Guid.Parse("00000000-0000-0000-0000-000000000134");
+        Guid footId = Guid.Parse("00000000-0000-0000-0000-000000000133");
+
+        ProductManagementApiService prodSvc = new(comp);
+        InventoryManagementApiService invSvc = new(comp);
+
+        var itemA = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Ribbon A Yard", "4805550000001", yardId, null, null, 10.01m, 5m, 0.1m)).ConfigureAwait(false), "R05.ItemA");
+        var itemB = RequireSuccess(await prodSvc.CreateAsync(new ProductManagementWriteRequest("Cord B Foot", "4805550000002", footId, null, null, 10.01m, 5m, 0.1m)).ConfigureAwait(false), "R05.ItemB");
+
+        // Exactly 0.5 sub-unit remaining stock on both measurement items
+        RequireSuccess(await invSvc.StockInAsync(new StockInRequest(itemA.Product.Id, 0.5m, "Sub-unit stock", "R05-A"), session).ConfigureAwait(false), "R05.StockA");
+        RequireSuccess(await invSvc.StockInAsync(new StockInRequest(itemB.Product.Id, 0.5m, "Sub-unit stock", "R05-B"), session).ConfigureAwait(false), "R05.StockB");
+
+        HostOperatorApiServices hostOps = HostOperatorApiServices.Create(comp);
+        RequireSuccess(await hostOps.CashierSessionService.OpenAsync(new OpenCashierSessionRequest(userId, Money.FromCents(50000), "R05 shift")).ConfigureAwait(false), "R05.Shift");
+
+        // Old unrounded client sum (1001 cents) MUST be rejected as insufficient
+        var underpaid = await hostOps.CheckoutService.SubmitAsync(userId, "R05 User", new HostOperatorCheckoutRequest(
+            Lines: new[]
+            {
+                new HostOperatorCheckoutLineRequest(itemA.Product.Id, 500L),
+                new HostOperatorCheckoutLineRequest(itemB.Product.Id, 500L)
+            },
+            Payments: new[] { new HostOperatorCheckoutPaymentRequest("GCash", 1001L) },
+            ClientRequestId: Guid.NewGuid().ToString("D")), CancellationToken.None).ConfigureAwait(false);
+        Require(!underpaid.Ok, "1001 cents GCash tender for two 0.5 x PHP 10.01 lines must be rejected as insufficient.");
+
+        // Authoritative per-line rounded sum: 501 + 501 = 1002 cents (PHP 10.02) via GCash MUST succeed & deplete 0.5 stock to 0
+        var exactGcash = await hostOps.CheckoutService.SubmitAsync(userId, "R05 User", new HostOperatorCheckoutRequest(
+            Lines: new[]
+            {
+                new HostOperatorCheckoutLineRequest(itemA.Product.Id, 500L),
+                new HostOperatorCheckoutLineRequest(itemB.Product.Id, 500L)
+            },
+            Payments: new[] { new HostOperatorCheckoutPaymentRequest("GCash", 1002L) },
+            ClientRequestId: Guid.NewGuid().ToString("D")), CancellationToken.None).ConfigureAwait(false);
+        Require(exactGcash.Ok && exactGcash.Checkout is not null && exactGcash.Checkout.TotalCents == 1002L,
+            $"Expected 1002 cents GCash checkout success, got: {exactGcash.Code} - {exactGcash.Message}");
+        Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{itemA.Product.Id:D}';") == 0, "Sub-unit Item A stock must be 0 after 0.5 sale.");
+        Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{itemB.Product.Id:D}';") == 0, "Sub-unit Item B stock must be 0 after 0.5 sale.");
+
+        string receiptSnap = QueryString(paths.DatabasePath, $"SELECT receipt_snapshot FROM sales WHERE id = '{exactGcash.Checkout!.SaleId}';");
+        Require(receiptSnap.Contains("10.02", StringComparison.Ordinal), "Persisted receipt snapshot must reflect exact PHP 10.02 total.");
+
+        Console.WriteLine("[GM-RC2-UOM] 10. UOM-R05 Sub-unit stock (0.5) & half-cent multi-line GCash tender (PHP 10.02) PASS.");
     }
 
     private static IDatabaseMigration[] GetMigrationsThrough32() =>

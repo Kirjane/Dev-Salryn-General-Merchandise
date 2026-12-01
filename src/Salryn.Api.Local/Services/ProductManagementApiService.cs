@@ -36,6 +36,7 @@ public sealed class ProductManagementApiService
         Result<UnitReadModel> unitValidation = await ValidateActiveUnitAndReorderAsync(
                 input.UnitId,
                 input.ReorderLevel,
+                allowUnchangedLegacyReorder: false,
                 cancellationToken)
             .ConfigureAwait(false);
         if (unitValidation.IsFailure)
@@ -157,9 +158,14 @@ public sealed class ProductManagementApiService
 
         ProductManagementInput input = inputResult.Value;
 
+        bool allowUnchangedLegacyReorder =
+            input.UnitId == existing.UnitId &&
+            input.ReorderLevel == existing.ReorderLevel;
+
         Result<UnitReadModel> unitValidation = await ValidateActiveUnitAndReorderAsync(
                 input.UnitId,
                 input.ReorderLevel,
+                allowUnchangedLegacyReorder,
                 cancellationToken)
             .ConfigureAwait(false);
         if (unitValidation.IsFailure)
@@ -441,6 +447,7 @@ public sealed class ProductManagementApiService
     private async Task<Result<UnitReadModel>> ValidateActiveUnitAndReorderAsync(
         Guid unitId,
         Quantity reorderLevel,
+        bool allowUnchangedLegacyReorder,
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<UnitReadModel>> unitsResult = await _composition.CatalogReadRepository
@@ -459,7 +466,7 @@ public sealed class ProductManagementApiService
                 "The selected unit is unavailable. Refresh the unit list before submitting."));
         }
 
-        if (!unit.AllowsDecimalQuantity && !reorderLevel.IsWholeNumber)
+        if (!unit.AllowsDecimalQuantity && !reorderLevel.IsWholeNumber && !allowUnchangedLegacyReorder)
         {
             return Result<UnitReadModel>.Fail(Error.Validation(
                 "Products.FractionalQuantityNotAllowed",

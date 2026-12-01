@@ -517,4 +517,52 @@ public sealed partial class SqliteProcureToPayService : IProcureToPayService
 
     private static string? Clean(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// UOM-R01: transactionally validates that a quantity against a product-linked line
+    /// obeys the authoritative product unit's allows_decimal_quantity flag.
+    /// </summary>
+    private static async Task<Result> ValidateProductQuantityUomAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid? productId,
+        long quantityX1000,
+        string itemLabel,
+        string errorCode,
+        CancellationToken cancellationToken)
+    {
+        if (!productId.HasValue || productId.Value == Guid.Empty || quantityX1000 % 1000L == 0)
+        {
+            return Result.Success();
+        }
+
+        await using SqliteCommand cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            SELECT u.name, u.allows_decimal_quantity
+            FROM products p
+            INNER JOIN units u ON u.id = p.unit_id
+            WHERE p.id = $prodId
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$prodId", productId.Value.ToString("D"));
+
+        await using SqliteDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return Result.Success();
+        }
+
+        string unitName = reader.GetString(0);
+        bool allowsDecimal = reader.GetInt32(1) != 0;
+
+        if (!allowsDecimal)
+        {
+            return Result.Fail(Error.Validation(
+                errorCode,
+                $"Item '{itemLabel}' uses discrete unit '{unitName}' and requires whole-number quantities."));
+        }
+
+        return Result.Success();
+    }
 }

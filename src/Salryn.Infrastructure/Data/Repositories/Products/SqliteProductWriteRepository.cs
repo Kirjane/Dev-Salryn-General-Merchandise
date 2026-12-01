@@ -158,6 +158,44 @@ public sealed class SqliteProductWriteRepository :
         {
             using var connection = CreateOpenConnection();
             using var transaction = connection.BeginTransaction();
+
+            // UOM-R03: transactionally fence unit changes when stock, history, or open commitments exist.
+            using (var existingCmd = connection.CreateCommand())
+            {
+                existingCmd.Transaction = transaction;
+                existingCmd.CommandText = """
+                    SELECT unit_id, stock_on_hand_x1000
+                    FROM products
+                    WHERE id = $id AND is_active = 1
+                    LIMIT 1;
+                    """;
+                existingCmd.Parameters.AddWithValue("$id", product.Id.ToString("D"));
+
+                using var reader = existingCmd.ExecuteReader();
+                if (!reader.Read())
+                {
+                    transaction.Rollback();
+                    return Task.FromResult(Result.Fail(Error.NotFound(
+                        "Products.NotFoundOrInactive",
+                        "Product was not found or is inactive.")));
+                }
+
+                Guid existingUnitId = Guid.Parse(reader.GetString(0));
+                long existingStockX1000 = reader.GetInt64(1);
+                reader.Close();
+
+                if (existingUnitId != product.UnitId)
+                {
+                    if (existingStockX1000 != 0 || HasProductUnitDependencies(connection, transaction, product.Id))
+                    {
+                        transaction.Rollback();
+                        return Task.FromResult(Result.Fail(Error.Conflict(
+                            "Products.UnitChangeBlockedByStockOrHistory",
+                            "Cannot change product unit when stock on hand, transaction history, or open commitments exist.")));
+                    }
+                }
+            }
+
             using var command = connection.CreateCommand();
 
             command.Transaction = transaction;
@@ -441,5 +479,49 @@ public sealed class SqliteProductWriteRepository :
     {
         return exception.SqliteExtendedErrorCode == 787 ||
             exception.Message.Contains("FOREIGN KEY constraint failed", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasProductUnitDependencies(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid productId)
+    {
+        string idText = productId.ToString("D");
+
+        (string Table, string Predicate)[] dependencyChecks =
+        {
+            ("product_stock_buckets", "product_id = $id AND quantity_x1000 != 0"),
+            ("stock_movements", "product_id = $id"),
+            ("sale_items", "product_id = $id"),
+            ("purchase_requisition_lines", "product_id = $id"),
+            ("purchase_order_lines", "product_id = $id"),
+            ("receiving_report_lines", "product_id = $id"),
+            ("supplier_return_lines", "product_id = $id"),
+            ("customer_quotation_lines", "product_id = $id"),
+            ("customer_order_lines", "product_id = $id")
+        };
+
+        foreach ((string table, string predicate) in dependencyChecks)
+        {
+            using var tableCmd = connection.CreateCommand();
+            tableCmd.Transaction = transaction;
+            tableCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $t LIMIT 1;";
+            tableCmd.Parameters.AddWithValue("$t", table);
+            if (tableCmd.ExecuteScalar() is null)
+            {
+                continue;
+            }
+
+            using var depCmd = connection.CreateCommand();
+            depCmd.Transaction = transaction;
+            depCmd.CommandText = $"SELECT 1 FROM {table} WHERE {predicate} LIMIT 1;";
+            depCmd.Parameters.AddWithValue("$id", idText);
+            if (depCmd.ExecuteScalar() is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

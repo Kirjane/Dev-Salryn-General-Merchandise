@@ -208,7 +208,7 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
             DateTimeOffset now = DateTimeOffset.UtcNow;
             long subtotalCents = 0;
             List<CustomerQuotationLine> lines = new();
-            HashSet<Guid> verifiedProducts = new();
+            Dictionary<Guid, (string UnitName, bool AllowsDecimal)> verifiedProductUnits = new();
 
             foreach (var line in request.Lines)
             {
@@ -228,19 +228,31 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
                     return Result<CustomerQuotation>.Fail(Error.Validation("Quotation.InvalidQuantity", "Item quantity must be greater than zero."));
                 }
 
-                if (verifiedProducts.Add(line.ProductId))
+                if (!verifiedProductUnits.TryGetValue(line.ProductId, out var authoritativeUnit))
                 {
-                    await using var prodCmd = connection.CreateCommand();
-                    prodCmd.Transaction = transaction;
-                    prodCmd.CommandText = "SELECT 1 FROM products WHERE id = $productId LIMIT 1;";
-                    prodCmd.Parameters.AddWithValue("$productId", line.ProductId.ToString("D"));
-                    if (await prodCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+                    var resolved = await ResolveAuthoritativeProductUnitAsync(
+                        connection,
+                        transaction,
+                        line.ProductId,
+                        cancellationToken).ConfigureAwait(false);
+                    if (resolved is null)
                     {
                         await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
                         return Result<CustomerQuotation>.Fail(Error.Validation(
                             "Quotation.ProductNotFound",
                             $"Referenced product '{line.ProductId:D}' does not exist."));
                     }
+
+                    authoritativeUnit = resolved.Value;
+                    verifiedProductUnits[line.ProductId] = authoritativeUnit;
+                }
+
+                if (!string.Equals(line.UnitNameSnapshot.Trim(), authoritativeUnit.UnitName, StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return Result<CustomerQuotation>.Fail(Error.Validation(
+                        "Quotation.UnitSnapshotMismatch",
+                        $"Unit snapshot '{line.UnitNameSnapshot.Trim()}' does not match product authoritative unit '{authoritativeUnit.UnitName}'."));
                 }
 
                 long netLineCents;
@@ -265,10 +277,18 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
                         "Quotation quantity and price exceed the supported amount range."));
                 }
 
+                if (!authoritativeUnit.AllowsDecimal && line.QuantityX1000 % 1000L != 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return Result<CustomerQuotation>.Fail(Error.Validation(
+                        "Quotation.FractionalQuantityNotAllowed",
+                        $"Unit '{authoritativeUnit.UnitName}' requires whole-number quotation quantities."));
+                }
+
                 Guid lineId = Guid.NewGuid();
                 CustomerQuotationLine quotationLine = new(
                     lineId, quoteId, line.ProductId, line.ProductNameSnapshot.Trim(),
-                    line.BarcodeSnapshot?.Trim(), line.UnitNameSnapshot.Trim(),
+                    line.BarcodeSnapshot?.Trim(), authoritativeUnit.UnitName,
                     line.QuantityX1000, line.UnitPriceCents, line.DiscountCents, netLineCents);
                 lines.Add(quotationLine);
             }
@@ -617,6 +637,7 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
 
             long totalCents = 0;
             List<CustomerOrderLine> lines = new();
+            Dictionary<Guid, (string UnitName, bool AllowsDecimal)> verifiedProductUnits = new();
 
             foreach (var line in request.Lines)
             {
@@ -633,6 +654,34 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
                     await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
                     return Result<CustomerOrder>.Fail(Error.Validation("CustomerOrder.InvalidQuantity", "Item quantity must be greater than zero."));
                 }
+
+                if (!verifiedProductUnits.TryGetValue(line.ProductId, out var authoritativeUnit))
+                {
+                    var resolved = await ResolveAuthoritativeProductUnitAsync(
+                        connection,
+                        transaction,
+                        line.ProductId,
+                        cancellationToken).ConfigureAwait(false);
+                    if (resolved is null)
+                    {
+                        await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        return Result<CustomerOrder>.Fail(Error.Validation(
+                            "CustomerOrder.ProductNotFound",
+                            $"Referenced product '{line.ProductId:D}' does not exist."));
+                    }
+
+                    authoritativeUnit = resolved.Value;
+                    verifiedProductUnits[line.ProductId] = authoritativeUnit;
+                }
+
+                if (!string.Equals(line.UnitNameSnapshot.Trim(), authoritativeUnit.UnitName, StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return Result<CustomerOrder>.Fail(Error.Validation(
+                        "CustomerOrder.UnitSnapshotMismatch",
+                        $"Unit snapshot '{line.UnitNameSnapshot.Trim()}' does not match product authoritative unit '{authoritativeUnit.UnitName}'."));
+                }
+
                 long lineTotalCents;
                 try
                 {
@@ -646,10 +695,18 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
                         "Order quantity and price exceed the supported amount range."));
                 }
 
+                if (!authoritativeUnit.AllowsDecimal && line.QuantityX1000 % 1000L != 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return Result<CustomerOrder>.Fail(Error.Validation(
+                        "CustomerOrder.FractionalQuantityNotAllowed",
+                        $"Unit '{authoritativeUnit.UnitName}' requires whole-number order quantities."));
+                }
+
                 Guid lineId = Guid.NewGuid();
                 CustomerOrderLine orderLine = new(
                     lineId, orderId, line.ProductId, line.ProductNameSnapshot.Trim(),
-                    line.BarcodeSnapshot?.Trim(), line.UnitNameSnapshot.Trim(),
+                    line.BarcodeSnapshot?.Trim(), authoritativeUnit.UnitName,
                     line.QuantityX1000, line.UnitPriceCents, lineTotalCents);
                 lines.Add(orderLine);
             }
@@ -1168,5 +1225,31 @@ public sealed class SqliteCustomerOrdersAndQuotesService : ICustomerOrdersAndQuo
         object? result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         long seq = Convert.ToInt64(result, CultureInfo.InvariantCulture);
         return $"{prefix}{seq:D4}";
+    }
+
+    private static async Task<(string UnitName, bool AllowsDecimal)?> ResolveAuthoritativeProductUnitAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid productId,
+        CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            SELECT u.name, u.allows_decimal_quantity
+            FROM products p
+            INNER JOIN units u ON u.id = p.unit_id
+            WHERE p.id = $productId
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$productId", productId.ToString("D"));
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return (reader.GetString(0), reader.GetInt32(1) != 0);
     }
 }
