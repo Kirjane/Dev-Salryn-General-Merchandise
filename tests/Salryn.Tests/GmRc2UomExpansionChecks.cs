@@ -329,6 +329,56 @@ public static class GmRc2UomExpansionChecks
         Require(QueryString(compatiblePaths.DatabasePath, "SELECT id FROM units WHERE name = 'Ream';") == customReamId, "Compatible custom Ream ID must be preserved.");
         Require(QueryInt(compatiblePaths.DatabasePath, "SELECT COUNT(*) FROM units;") == 34, "Compatible upgrade must yield 34 units.");
 
+        // R06-R2: Compatible custom-ID case/whitespace variants ('ream', '  Ream  ') with abbreviation 'rm'
+        // must survive FULL v32->v33 InitializeDatabaseAsync + repeat seeding without duplicate 'Ream' creation.
+        foreach (var (variantCase, variantName) in new[] { ("r06-r2-lowercase-ream", "ream"), ("r06-r2-whitespace-ream", "  Ream  ") })
+        {
+            DbPaths variantPaths = CreateLabPaths(labRoot, variantCase);
+            variantPaths.EnsureDirectories();
+            SqliteConnectionFactory variantFactory = new(variantPaths);
+            new MigrationRunner(variantFactory, GetMigrationsThrough32()).RunPendingMigrations();
+            string customAliasId = "99999999-9999-9999-9999-999999999119";
+            string prodId = "88888888-8888-8888-8888-888888888119";
+            string now = "2026-12-01T10:00:00.0000000Z";
+            using (SqliteConnection conn = variantFactory.CreateConnection())
+            {
+                conn.Open();
+                SqlitePragma.Apply(conn);
+                using SqliteTransaction tx = conn.BeginTransaction();
+                foreach (var u in OriginalEightUnits)
+                {
+                    Exec(conn, tx, "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ($id, $n, $a, $d, 1);",
+                        ("$id", u.Id), ("$n", u.Name), ("$a", u.Abbreviation), ("$d", u.AllowsDecimal ? 1 : 0));
+                }
+                Exec(conn, tx,
+                    "INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active) VALUES ($id, $name, 'rm', 0, 1);",
+                    ("$id", customAliasId), ("$name", variantName));
+                Exec(conn, tx, """
+                    INSERT INTO products (id, sku, barcode, name, unit_id, selling_price_cents, stock_on_hand_x1000, reorder_level_x1000, track_stock, allow_discount, is_active, created_at)
+                    VALUES ($pid, 'ALIAS-RM', '4806660000001', 'Alias Ream Paper', $uid, 20000, 3000, 1000, 1, 1, 1, $now);
+                    """, ("$pid", prodId), ("$uid", customAliasId), ("$now", now));
+                tx.Commit();
+            }
+
+            SalrynLocalComposition variantComp = SalrynLocalComposition.Create(variantPaths);
+            await variantComp.InitializeDatabaseAsync().ConfigureAwait(false);
+            // Repeat full initialization and explicit seeder invocation
+            await variantComp.InitializeDatabaseAsync().ConfigureAwait(false);
+            new DatabaseSeeder(variantComp.ConnectionFactory).SeedDefaultData();
+
+            int totalUnits = QueryInt(variantPaths.DatabasePath, "SELECT COUNT(*) FROM units;");
+            int reamSemanticCount = QueryInt(variantPaths.DatabasePath, "SELECT COUNT(*) FROM units WHERE LOWER(TRIM(name)) = 'ream';");
+            int rmAbbrevCount = QueryInt(variantPaths.DatabasePath, "SELECT COUNT(*) FROM units WHERE LOWER(TRIM(COALESCE(abbreviation, ''))) = 'rm';");
+            string prodUnitId = QueryString(variantPaths.DatabasePath, $"SELECT unit_id FROM products WHERE id = '{prodId}';");
+
+            Require(totalUnits == 34, $"R06-R2 ({variantCase}): expected 34 units after full init + repeat seed, found {totalUnits}.");
+            Require(reamSemanticCount == 1, $"R06-R2 ({variantCase}): expected exactly 1 semantic Ream, found {reamSemanticCount}.");
+            Require(rmAbbrevCount == 1, $"R06-R2 ({variantCase}): expected exactly 1 'rm' abbreviation, found {rmAbbrevCount}.");
+            Require(prodUnitId == customAliasId, $"R06-R2 ({variantCase}): product FK to existing alias ID must be preserved.");
+            Require(QueryString(variantPaths.DatabasePath, "PRAGMA foreign_key_check;") == string.Empty, $"R06-R2 ({variantCase}): FK check failed.");
+            Require(QueryString(variantPaths.DatabasePath, "PRAGMA integrity_check;") == "ok", $"R06-R2 ({variantCase}): integrity check failed.");
+        }
+
         // R06-B..E: Incompatible collisions must throw, roll back, and NOT record version 33.
         (string CaseName, string InsertSql)[] incompatibleCases =
         {
@@ -911,7 +961,52 @@ public static class GmRc2UomExpansionChecks
         Require(voidRes.Sale.Status == "Voided", "Legacy fractional sale void must succeed.");
         Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{legacyProdId:D}';") == 500, "Void reversal must restore exact 500x1000 legacy quantity.");
 
-        Console.WriteLine("[GM-RC2-UOM] 9. UOM-R04 Legacy fractional count compatibility PASS (preserved on upgrade, unrelated edit allowed, residual clearance audited, legacy void preserved).");
+        // 6. UOM-R04-R2: Deterministic stale-prevalidation interleaving on 2.5 Piece (2500 x1000)
+        // First add 2 whole pieces -> 2500 (2.5 Piece), then submit two independently prevalidated
+        // 0.5 removals directly to the write repository transaction. First MUST commit 2000; second MUST fail
+        // transactionally without committing 1500.
+        RequireSuccess(await invSvc.StockInAsync(new StockInRequest(legacyProdId, 2m, "Bring legacy stock to 2.5", "R04-R2-SETUP"), session).ConfigureAwait(false), "R04-R2.BringTo2Point5");
+        Require(QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{legacyProdId:D}';") == 2500, "Setup stock must be 2500 (2.5 Piece).");
+
+        int movCountBefore = QueryInt(paths.DatabasePath, $"SELECT COUNT(*) FROM stock_movements WHERE product_id = '{legacyProdId:D}';");
+        StockMovement staleRemoval1 = new()
+        {
+            Id = Guid.NewGuid(),
+            ProductId = legacyProdId,
+            MovementType = StockMovementType.AdjustmentRemove,
+            QuantityChange = Quantity.FromX1000(500L).Value,
+            ReferenceType = "POS_M6_STOCK_ADJUSTMENT",
+            Reason = "First prevalidated 0.5 residual clearance",
+            UserId = userId,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        StockMovement staleRemoval2 = new()
+        {
+            Id = Guid.NewGuid(),
+            ProductId = legacyProdId,
+            MovementType = StockMovementType.AdjustmentRemove,
+            QuantityChange = Quantity.FromX1000(500L).Value,
+            ReferenceType = "POS_M6_STOCK_ADJUSTMENT",
+            Reason = "Second stale-prevalidated 0.5 removal",
+            UserId = userId,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        Result firstCommit = await comp.InventoryWriteRepository.AddStockMovementAsync(staleRemoval1).ConfigureAwait(false);
+        Require(firstCommit.IsSuccess, $"R04-R2 first 0.5 clearance from 2.5 must succeed, got: {firstCommit.Error}");
+
+        Result secondCommit = await comp.InventoryWriteRepository.AddStockMovementAsync(staleRemoval2).ConfigureAwait(false);
+        Require(secondCommit.IsFailure && secondCommit.ErrorDetail.Code == "Inventory.FractionalQuantityNotAllowed",
+            $"R04-R2 second stale 0.5 removal after clearance to 2.0 must fail with Inventory.FractionalQuantityNotAllowed, got: {(secondCommit.IsSuccess ? "SUCCESS (DEFECT REPRODUCED)" : secondCommit.ErrorDetail.Code)}");
+
+        int finalStock = QueryInt(paths.DatabasePath, $"SELECT stock_on_hand_x1000 FROM products WHERE id = '{legacyProdId:D}';");
+        int movCountAfter = QueryInt(paths.DatabasePath, $"SELECT COUNT(*) FROM stock_movements WHERE product_id = '{legacyProdId:D}';");
+        int bucketStock = QueryInt(paths.DatabasePath, $"SELECT quantity_x1000 FROM product_stock_buckets WHERE product_id = '{legacyProdId:D}' AND bucket_status = 'Available' LIMIT 1;");
+        Require(finalStock == 2000, $"R04-R2 final stock must be 2000 (2.0 Piece), found {finalStock}.");
+        Require(movCountAfter == movCountBefore + 1, $"R04-R2 movement count must increase by exactly 1, found {movCountAfter - movCountBefore}.");
+        Require(bucketStock == 2000, $"R04-R2 available bucket stock must be 2000, found {bucketStock}.");
+
+        Console.WriteLine("[GM-RC2-UOM] 9. UOM-R04 & UOM-R04-R2 Legacy fractional count compatibility + transactional interleaving PASS.");
     }
 
     private static async Task VerifyR05SubUnitAndMultiLineHalfCentDigitalCheckoutAsync(string labRoot)

@@ -114,10 +114,33 @@ public sealed class DatabaseSeeder
         SqliteConnection connection,
         SqliteTransaction transaction)
     {
+        // UOM-R06-R2: match GeneralMerchandiseUnitsExpansionMigration identity rules
+        // (case-insensitive ID and trimmed case-insensitive name) so compatible custom-ID
+        // case/whitespace aliases (e.g. 'ream', '  Ream  ') never trigger duplicate inserts.
+        HashSet<string> existingIds = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> existingTrimmedNames = new(StringComparer.OrdinalIgnoreCase);
+
+        using (var readCmd = connection.CreateCommand())
+        {
+            readCmd.Transaction = transaction;
+            readCmd.CommandText = "SELECT id, name FROM units;";
+            using var reader = readCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                existingIds.Add(reader.GetString(0));
+                existingTrimmedNames.Add(reader.GetString(1).Trim());
+            }
+        }
+
         foreach (var unit in DefaultSeedData.Units)
         {
+            if (existingIds.Contains(unit.Id) || existingTrimmedNames.Contains(unit.Name.Trim()))
+            {
+                continue;
+            }
+
             Execute(connection, transaction, """
-                INSERT OR IGNORE INTO units (id, name, abbreviation, allows_decimal_quantity, is_active)
+                INSERT INTO units (id, name, abbreviation, allows_decimal_quantity, is_active)
                 VALUES ($id, $name, $abbreviation, $allowsDecimalQuantity, 1);
                 """,
                 new Dictionary<string, object?>
@@ -127,6 +150,9 @@ public sealed class DatabaseSeeder
                     ["$abbreviation"] = unit.Abbreviation,
                     ["$allowsDecimalQuantity"] = unit.AllowsDecimalQuantity ? 1 : 0
                 });
+
+            existingIds.Add(unit.Id);
+            existingTrimmedNames.Add(unit.Name.Trim());
         }
     }
 

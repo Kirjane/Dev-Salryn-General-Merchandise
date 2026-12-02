@@ -114,6 +114,25 @@ public sealed class SqliteInventoryWriteRepository :
                 "Stock movement would make product stock negative."));
         }
 
+        // UOM-R04-R2: authoritative transactional discrete-unit validation against live
+        // product/unit/stock inside the write transaction before any stock, movement, or bucket write.
+        if (!productState.UnitAllowsDecimalQuantity &&
+            movement.QuantityChange.ValueX1000 % 1000L != 0 &&
+            movement.MovementType is not (StockMovementType.Sale or StockMovementType.VoidSale))
+        {
+            bool isValidLegacyFractionalClearance =
+                movement.MovementType == StockMovementType.AdjustmentRemove &&
+                productState.StockOnHandX1000 % 1000L != 0 &&
+                newStockOnHand % 1000L == 0;
+
+            if (!isValidLegacyFractionalClearance)
+            {
+                return Result.Fail(Error.Validation(
+                    "Inventory.FractionalQuantityNotAllowed",
+                    $"Unit '{productState.UnitName}' requires whole-number quantities."));
+            }
+        }
+
         UpdateProductStock(
             connection,
             transaction,
@@ -151,11 +170,14 @@ public sealed class SqliteInventoryWriteRepository :
         command.Transaction = transaction;
         command.CommandText = """
             SELECT
-                stock_on_hand_x1000,
-                track_stock,
-                is_active
-            FROM products
-            WHERE id = $id
+                p.stock_on_hand_x1000,
+                p.track_stock,
+                p.is_active,
+                u.name,
+                u.allows_decimal_quantity
+            FROM products p
+            INNER JOIN units u ON u.id = p.unit_id
+            WHERE p.id = $id
             LIMIT 1;
             """;
 
@@ -171,7 +193,9 @@ public sealed class SqliteInventoryWriteRepository :
         return new ProductStockState(
             reader.GetInt64(0),
             reader.GetInt32(1) != 0,
-            reader.GetInt32(2) != 0);
+            reader.GetInt32(2) != 0,
+            reader.GetString(3),
+            reader.GetInt32(4) != 0);
     }
 
     private static void UpdateProductStock(
@@ -380,5 +404,7 @@ public sealed class SqliteInventoryWriteRepository :
     private sealed record ProductStockState(
         long StockOnHandX1000,
         bool TrackStock,
-        bool IsActive);
+        bool IsActive,
+        string UnitName,
+        bool UnitAllowsDecimalQuantity);
 }
