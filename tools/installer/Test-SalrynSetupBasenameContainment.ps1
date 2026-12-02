@@ -56,8 +56,16 @@ function Assert-Case {
 
 try {
     # 1. Negative: public -OutputBaseFilename override must no longer exist on CLI
-    $cliOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $buildScript -OutputBaseFilename "..\sentinel" -Help 2>&1 | Out-String)
-    $cliExit = $LASTEXITCODE
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "powershell.exe"
+    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$buildScript`" -OutputBaseFilename `"..\sentinel`" -Help"
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $p.WaitForExit()
+    $cliExit = $p.ExitCode
     Assert-Case "NEG-CLI-OVERRIDE-REMOVED" (($cliExit -ne 0) -and (Test-Path -LiteralPath $sentinelExe)) "exit=$cliExit sentinelIntact=$(Test-Path -LiteralPath $sentinelExe)"
 
     # 2. Negative: Resolve-ContainedSetupExePath rejects traversal, rooted, separators, colons, invalid, reserved
