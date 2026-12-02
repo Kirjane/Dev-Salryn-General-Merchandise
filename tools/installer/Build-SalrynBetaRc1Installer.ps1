@@ -1474,7 +1474,7 @@ function Resolve-SetupBaseName {
 function Resolve-ContainedSetupExePath {
     param(
         [Parameter(Mandatory = $true)][string]$SetupDir,
-        [Parameter(Mandatory = $true)][string]$SetupBaseName,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$SetupBaseName,
         [Parameter(Mandatory = $true)][string]$HeadSha
     )
     if ([string]::IsNullOrWhiteSpace($SetupBaseName)) {
