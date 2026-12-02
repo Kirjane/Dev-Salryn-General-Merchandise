@@ -105,6 +105,7 @@ public static class PreBetaDPortableBackupImportExportChecks
             }
 
             // Future migration package rejected
+            int futureVersion = verified.Value.Database.SupportedMigrationVersion + 1;
             string futureZip = Path.Combine(tamperRoot, "future.salryn-backup.zip");
             string futureExtract = Path.Combine(tamperRoot, "future-x");
             Directory.CreateDirectory(futureExtract);
@@ -119,7 +120,7 @@ public static class PreBetaDPortableBackupImportExportChecks
                     VALUES ($v, 'future-probe', $ts);
                     """;
                 // Probe one version beyond the runtime-supported migration catalog.
-                cmd.Parameters.AddWithValue("$v", 33);
+                cmd.Parameters.AddWithValue("$v", futureVersion);
                 cmd.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToString("O"));
                 cmd.ExecuteNonQuery();
             }
@@ -133,7 +134,7 @@ public static class PreBetaDPortableBackupImportExportChecks
             {
                 BackupId = "backup-future-probe",
                 CreatedAt = DateTimeOffset.UtcNow,
-                SchemaVersion = 33,
+                SchemaVersion = futureVersion,
                 Files = new[]
                 {
                     new { RelativePath = "salryn.db", SizeBytes = futureSize, Sha256 = futureHash }
@@ -147,7 +148,8 @@ public static class PreBetaDPortableBackupImportExportChecks
             using (FileStream futureStream = File.OpenRead(futureZip))
             {
                 var future = svc.ImportPortable(futureStream, futureStream.Length);
-                RequireTrue(future.IsFailure, "future package must fail");
+                RequireTrue(future.IsFailure && future.ErrorDetail.Code == "BackupPackage.FutureVersion",
+                    $"future package must fail with BackupPackage.FutureVersion, got '{(future.IsFailure ? future.ErrorDetail.Code : "SUCCESS")}'");
             }
 
             // Restore imported package and confirm live DB readable

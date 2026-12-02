@@ -61,7 +61,7 @@ public static class LpiP1IntegrityReproductionChecks
             Guid apClerkId = SeedUser(paths.DatabasePath, "p1-apclerk", "AP Clerk");
             Guid financeMgrId = SeedUser(paths.DatabasePath, "p1-financemgr", "Finance Manager");
 
-            Guid resaleProdId = SeedProduct(paths.DatabasePath, "P1-PROD-RESALE", "9900002000001", "P1 Commercial Resale Item", 50_000, 80_000, 10_000, 2_000);
+            Guid resaleProdId = SeedProduct(paths.DatabasePath, "P1-PROD-RESALE", "9900002000001", "P1 Commercial Resale Item", 50_000, 80_000, 10_000, 2_000, "Kilogram");
             Guid nonResaleProdId = SeedProduct(paths.DatabasePath, "P1-PROD-SUPPLY", "9900002000002", "P1 Store Consumable Cleaning Fluid", 20_000, 0, 5_000, 1_000);
 
             // Execute P1 test suites
@@ -1207,7 +1207,7 @@ public static class LpiP1IntegrityReproductionChecks
         Guid _resaleProdId,
         Guid _nonResaleProdId)
     {
-        Guid resaleProdId = SeedProduct(paths.DatabasePath, "P1-05-RESALE", "9900003000001", "P1-05 Resale Item", 50_000, 80_000, 10_000, 2_000);
+        Guid resaleProdId = SeedProduct(paths.DatabasePath, "P1-05-RESALE", "9900003000001", "P1-05 Resale Item", 50_000, 80_000, 10_000, 2_000, "Kilogram");
         Guid nonResaleProdId = SeedProduct(paths.DatabasePath, "P1-05-SUPPLY", "9900003000002", "P1-05 Store Consumable", 20_000, 0, 5_000, 1_000);
 
         // 1. Verify migration v27 backfill seeded the Available bucket in MAIN-STORE
@@ -1264,7 +1264,7 @@ public static class LpiP1IntegrityReproductionChecks
             ProductId = resaleProdId,
             ProductNameSnapshot = "Commercial Resale Item",
             BarcodeSnapshot = "9900002000001",
-            UnitNameSnapshot = "pcs",
+            UnitNameSnapshot = "kg",
             Quantity = soldQty,
             UnitPrice = Money.FromCents(80_000),
             CostPrice = Money.FromCents(50_000),
@@ -1339,6 +1339,17 @@ public static class LpiP1IntegrityReproductionChecks
         long bucketAfterCount = ReadLocationBucketQty(paths.DatabasePath, resaleProdId, "MAIN-STORE", "Available");
         Require(stockAfterCount == 9_500 && bucketAfterCount == 9_500,
             $"LPI physical count adjustment must atomically reconcile stock and MAIN-STORE bucket (stock={stockAfterCount}, bucket={bucketAfterCount}).");
+
+        // 7b. RC2 Discrete UOM Guard: fractional physical count on discrete 'Bag' must be refused with zero side effects
+        Guid discreteBagProdId = SeedProduct(paths.DatabasePath, "P1-05-BAG", "9900003000009", "P1-05 Discrete Bag Item", 40_000, 60_000, 10_000, 2_000, "Bag");
+        Result<StockCountAdjustmentModel> discreteRefusal = await service.RecordStockCountAdjustmentAsync(
+            new RecordStockCountAdjustmentRequest(
+                discreteBagProdId, mainStoreLocId, 9_500, "ANNUAL_COUNT", "Disallowed fractional count on Bag", receiverId, supervisorId));
+        Require(discreteRefusal.IsFailure && discreteRefusal.ErrorDetail.Code == "Lpi.Adjustment.FractionalQuantityNotAllowed",
+            $"Fractional physical count on discrete 'Bag' must be refused with Lpi.Adjustment.FractionalQuantityNotAllowed, got '{discreteRefusal.ErrorDetail?.Code}'.");
+        Require(ReadStockOnHand(paths.DatabasePath, discreteBagProdId) == 10_000 &&
+                ReadLocationBucketQty(paths.DatabasePath, discreteBagProdId, "MAIN-STORE", "Available") == 10_000,
+            "Refused fractional physical count on discrete 'Bag' must leave product stock and MAIN-STORE bucket unchanged.");
 
         // 8. P1-R2-03 Multi-Location POS stock isolation and no silent clamping:
         // Create product with 0 in MAIN-STORE, receive stock exclusively in WAREHOUSE-1.
@@ -2877,8 +2888,8 @@ public static class LpiP1IntegrityReproductionChecks
 
             SqliteProcureToPayService service = new(composition.ConnectionFactory, TimeProvider.System);
             Guid actorId = SeedUser(paths.DatabasePath, "i76-operator", "Issue76 Operator");
-            Guid prodSingleId = SeedProduct(paths.DatabasePath, "I76-SKU-SINGLE", "9900007600001", "Issue76 Single-Line Rice 25kg", 10_000, 15_000, 0, 1_000);
-            Guid prodMultiId = SeedProduct(paths.DatabasePath, "I76-SKU-MULTI", "9900007600002", "Issue76 Multi-Lot Flour 25kg", 20_000, 30_000, 0, 1_000);
+            Guid prodSingleId = SeedProduct(paths.DatabasePath, "I76-SKU-SINGLE", "9900007600001", "Issue76 Single-Line Rice 25kg", 10_000, 15_000, 0, 1_000, "Kilogram");
+            Guid prodMultiId = SeedProduct(paths.DatabasePath, "I76-SKU-MULTI", "9900007600002", "Issue76 Multi-Lot Flour 25kg", 20_000, 30_000, 0, 1_000, "Kilogram");
 
             LpiSupplier supplier = RequireSuccess(await service.CreateSupplierAsync(new CreateLpiSupplierRequest(
                 "I76-SUP-01", "Issue76 Supply Corp", "Manager", "0917000076", "i76@test.local", "Manila", null, 30, 3, null, actorId)),
@@ -2891,7 +2902,7 @@ public static class LpiP1IntegrityReproductionChecks
                 new[]
                 {
                     new CreatePurchaseOrderLineInput(null, prodSingleId, "I76-SKU-SINGLE", "Issue76 Single-Line Rice 25kg",
-                        PurchaseClassifications.Resale, "sack", 1_000, 10_000, 0, 0, null)
+                        PurchaseClassifications.Resale, "kg", 1_000, 10_000, 0, 0, null)
                 }, actorId)), "Issue76 single PO");
 
             ReceivingReportModel rrSingle = RequireSuccess(await service.CreateReceivingReportAsync(new CreateReceivingReportRequest(
@@ -2910,9 +2921,9 @@ public static class LpiP1IntegrityReproductionChecks
                 new[]
                 {
                     new CreatePurchaseOrderLineInput(null, prodMultiId, "I76-SKU-MULTI", "Issue76 Multi-Lot Flour Lot A",
-                        PurchaseClassifications.Resale, "sack", 1_000, 20_000, 0, 0, null),
+                        PurchaseClassifications.Resale, "kg", 1_000, 20_000, 0, 0, null),
                     new CreatePurchaseOrderLineInput(null, prodMultiId, "I76-SKU-MULTI", "Issue76 Multi-Lot Flour Lot B",
-                        PurchaseClassifications.Resale, "sack", 1_000, 22_000, 0, 0, null)
+                        PurchaseClassifications.Resale, "kg", 1_000, 22_000, 0, 0, null)
                 }, actorId)), "Issue76 multi PO");
 
             ReceivingReportModel rrMulti = RequireSuccess(await service.CreateReceivingReportAsync(new CreateReceivingReportRequest(
@@ -3814,21 +3825,25 @@ public static class LpiP1IntegrityReproductionChecks
         long costPriceCents,
         long sellingPriceCents,
         long initialStockX1000,
-        long reorderLevelX1000)
+        long reorderLevelX1000,
+        string? unitName = null)
     {
         Guid id = Guid.NewGuid();
         using SqliteConnection connection = new($"Data Source={databasePath}");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
+        string unitSubquery = string.IsNullOrWhiteSpace(unitName)
+            ? "(SELECT id FROM units WHERE is_active=1 ORDER BY name LIMIT 1)"
+            : "(SELECT id FROM units WHERE is_active=1 AND lower(trim(name))=lower(trim($unitName)) LIMIT 1)";
         command.CommandText =
-            """
+            $"""
             INSERT INTO products
                 (id,sku,barcode,name,unit_id,cost_price_cents,selling_price_cents,
                  stock_on_hand_x1000,reorder_level_x1000,track_stock,allow_discount,
                  is_active,created_at,updated_at)
             VALUES
                 ($id,$sku,$barcode,$name,
-                 (SELECT id FROM units WHERE is_active=1 ORDER BY name LIMIT 1),
+                 {unitSubquery},
                  $cost,$sell,$stock,$reorder,1,1,1,$at,$at);
 
             INSERT OR IGNORE INTO product_stock_buckets (id, product_id, location_id, bucket_status, quantity_x1000, updated_at)
@@ -3842,6 +3857,10 @@ public static class LpiP1IntegrityReproductionChecks
             FROM inventory_locations loc
             WHERE loc.code = 'MAIN-STORE';
             """;
+        if (!string.IsNullOrWhiteSpace(unitName))
+        {
+            command.Parameters.AddWithValue("$unitName", unitName);
+        }
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         command.Parameters.AddWithValue("$sku", sku);
         command.Parameters.AddWithValue("$barcode", barcode);
@@ -3913,7 +3932,7 @@ public static class LpiP1IntegrityReproductionChecks
                 Require(roleCmd.ExecuteNonQuery() == 2, "Issue87 role assignment must affect 2 users.");
             }
 
-            Guid prodA = SeedProduct(paths.DatabasePath, "I87-PROD-A", "9900008700001", "Issue87 Cement 40kg", 20_000, 26_000, 0, 1_000);
+            Guid prodA = SeedProduct(paths.DatabasePath, "I87-PROD-A", "9900008700001", "Issue87 Cement 40kg", 20_000, 26_000, 0, 1_000, "Kilogram");
             Guid prodB = SeedProduct(paths.DatabasePath, "I87-PROD-B", "9900008700002", "Issue87 Rebar 10mm", 15_000, 21_000, 0, 1_000);
             LpiSupplier supplier1 = RequireSuccess(await service.CreateSupplierAsync(new CreateLpiSupplierRequest(
                 "I87-SUP-1", "Issue87 Hardware Supply", "Manager", "0917000087", "i87-1@test.local", "Cebu", null, 30, 3, null, managerId)), "Issue87 supplier 1");
@@ -3923,7 +3942,7 @@ public static class LpiP1IntegrityReproductionChecks
                 "Hardware", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), "Normal", "Issue87 PR #1 (2 units)", null, true,
                 new[]
                 {
-                    new CreatePurchaseRequisitionLineInput(prodA, "I87-PROD-A", "Issue87 Cement 40kg", null, PurchaseClassifications.Resale, "bag", 2_000, 20_000, null, null, "Need 2 bags")
+                    new CreatePurchaseRequisitionLineInput(prodA, "I87-PROD-A", "Issue87 Cement 40kg", null, PurchaseClassifications.Resale, "kg", 2_000, 20_000, null, null, "Need 2 kg")
                 }, requesterId)), "Issue87 create PR1");
             pr1 = RequireSuccess(await service.ReviewPurchaseRequisitionAsync(new ReviewPurchaseRequisitionRequest(pr1.Id, "Approve", "Approved 2 units", null, managerId)), "Issue87 approve PR1");
             Guid pr1LineId = pr1.Lines.Single().Id;
@@ -4248,7 +4267,7 @@ public static class LpiP1IntegrityReproductionChecks
             SqliteProcureToPayService service = new(composition.ConnectionFactory, TimeProvider.System);
             Guid clerkId = SeedUser(paths.DatabasePath, "i88-clerk", "Issue88 Clerk");
             Guid supervisorId = SeedUser(paths.DatabasePath, "i88-supervisor", "Issue88 Supervisor");
-            Guid prodC = SeedProduct(paths.DatabasePath, "I88-PROD-C", "9900008800001", "Issue88 Paint Gallon", 50_000, 75_000, 0, 1_000);
+            Guid prodC = SeedProduct(paths.DatabasePath, "I88-PROD-C", "9900008800001", "Issue88 Paint Gallon", 50_000, 75_000, 0, 1_000, "Liter");
 
             LpiSupplier supplier = RequireSuccess(await service.CreateSupplierAsync(new CreateLpiSupplierRequest(
                 "I88-SUP-1", "Issue88 Coatings Corp", "Manager", "0917000088", "i88@test.local", "Cebu", null, 30, 3, null, supervisorId)), "Issue88 supplier");
