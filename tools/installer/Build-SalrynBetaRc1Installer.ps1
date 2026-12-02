@@ -1,4 +1,4 @@
-# Salryn General Merchandise Beta RC1 — source-bound staging and installer build script.
+﻿# Salryn General Merchandise Beta RC1 — source-bound staging and installer build script.
 #
 # Enforces source custody (Git HEAD SHA, clean worktree, optional -ExpectedSourceSha)
 # before any network download, staging cleanup, web build, .NET publish, or packaging.
@@ -28,6 +28,7 @@ param(
     [string]$Version = "0.1.0-rc1",
     [string]$Configuration = "Release",
     [string]$OutputDir = "",
+    [string]$OutputBaseFilename = "",
     [string]$InnoSetupCompilerPath = "",
     [string]$ExpectedSourceSha = "",
     [string]$ExpectedStageManifestSha256 = "",
@@ -1467,7 +1468,8 @@ function Remove-StaleSetupArtifacts {
         [Parameter(Mandatory = $true)][string]$ArtifactRoot,
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string]$HeadSha,
-        [string[]]$ExtraProtectedRoots = @()
+        [string[]]$ExtraProtectedRoots = @(),
+        [string]$SetupBaseName = "Salryn-General-Merchandise-BetaRC1-Setup"
     )
     [void](Assert-OutputDirSafe -ArtifactRoot $ArtifactRoot -RepoRoot $RepoRoot -HeadSha $HeadSha -ExtraProtectedRoots $ExtraProtectedRoots)
     $setupDirItem = Get-Item -LiteralPath $SetupDir -Force -ErrorAction SilentlyContinue
@@ -1476,7 +1478,7 @@ function Remove-StaleSetupArtifacts {
         Write-ProvenanceFailure -Code "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN" -HeadSha $HeadSha -Detail "Setup directory cannot be a reparse point: $SetupDir"
     }
     Assert-NoReparsePointsOrTraversal -RootDir $SetupDir -HeadSha $HeadSha -ContextLabel "setup-dir" -ReparseErrorCode "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN"
-    $setupExePath = Join-Path $SetupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
+    $setupExePath = Join-Path $SetupDir "$SetupBaseName.exe"
     foreach ($staleTarget in @($setupExePath, "$setupExePath.sha256.txt", "$setupExePath.provenance.json")) {
         $staleItem = Get-Item -LiteralPath $staleTarget -Force -ErrorAction SilentlyContinue
         if ($null -ne $staleItem) {
@@ -2934,12 +2936,19 @@ if ($redistSha256 -ne $expectedRedistSha) {
 }
 
 [void](Assert-OutputDirSafe -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots)
-$setupExePath = Join-Path $setupDir "Salryn-General-Merchandise-BetaRC1-Setup.exe"
+$resolvedSetupBaseName = if (-not [string]::IsNullOrWhiteSpace($OutputBaseFilename)) {
+    $OutputBaseFilename.Trim()
+} elseif ($Version -eq "0.1.0-rc2") {
+    "Salryn-General-Merchandise-BetaRC2-Setup"
+} else {
+    "Salryn-General-Merchandise-BetaRC1-Setup"
+}
+$setupExePath = Join-Path $setupDir "$resolvedSetupBaseName.exe"
 $shaFile = "$setupExePath.sha256.txt"
 $provenanceFile = "$setupExePath.provenance.json"
 
 # Purge pre-existing installer output and custody files BEFORE compiling so stale EXEs can never be picked or left valid
-Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots
+Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots -SetupBaseName $resolvedSetupBaseName
 
 # Re-verify stage immediately before ISCC invocation
 $verifiedBeforeCompile = Assert-StageManifestMatchesDisk @stageVerifyParams
@@ -2956,12 +2965,13 @@ try {
 $compileStartUtc = (Get-Date).ToUniversalTime()
 & $iscc `
     "/DMyAppVersion=$Version" `
+    "/DMyOutputBaseFilename=$resolvedSetupBaseName" `
     "/DMySourceRevision=$headSha" `
     "/DStagingDir=$publishDir" `
     "/DSetupOutputDir=$setupDir" `
     $issScript
 if ($LASTEXITCODE -ne 0) {
-    Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots
+    Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots -SetupBaseName $resolvedSetupBaseName
     Write-ProvenanceFailure -Code "ISCC_COMPILE_FAILED" -HeadSha $headSha -Detail "ISCC failed with exit code $LASTEXITCODE."
 }
 
@@ -2973,11 +2983,11 @@ Assert-NotReparsePoint -Path $setupExePath -HeadSha $headSha -ContextLabel "setu
 
     $setupItem = Get-Item -LiteralPath $setupExePath -Force
     if ($setupItem.Length -le 0) {
-        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots
+        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots -SetupBaseName $resolvedSetupBaseName
         Write-ProvenanceFailure -Code "SETUP_EXE_EMPTY" -HeadSha $headSha -Detail "Compiled setup EXE is zero bytes: $setupExePath"
     }
     if ($setupItem.LastWriteTimeUtc -lt $compileStartUtc.AddSeconds(-2)) {
-        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots
+        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots -SetupBaseName $resolvedSetupBaseName
         Write-ProvenanceFailure -Code "STALE_SETUP_EXE_DETECTED" -HeadSha $headSha -Detail "Setup EXE timestamp ($($setupItem.LastWriteTimeUtc.ToString('o'))) predates compile start ($($compileStartUtc.ToString('o')))."
     }
 
@@ -3047,8 +3057,9 @@ $provenanceObject = [ordered]@{
 }
 Write-Utf8NoBom -Path $provenanceFile -Content ($provenanceObject | ConvertTo-Json -Depth 6)
 
+$releaseLabel = if ($Version -eq "0.1.0-rc2") { "BETA RC2" } else { "BETA RC1" }
 Write-Host ""
-Write-Host "BETA RC1 INSTALLER EXE COMPILED (SOURCE-BOUND)"
+Write-Host "$releaseLabel INSTALLER EXE COMPILED (SOURCE-BOUND)"
 Write-Host "Source SHA  : $headSha"
 Write-Host "Output root : $artifactRoot"
 Write-Host "Output src  : $outputSource"
@@ -3064,7 +3075,8 @@ Write-Host "Packed check: $packedStatus"
     exit 0
 } catch {
     try {
-        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots
+        $cleanupBaseName = if (-not [string]::IsNullOrWhiteSpace($resolvedSetupBaseName)) { $resolvedSetupBaseName } else { "Salryn-General-Merchandise-BetaRC1-Setup" }
+        Remove-StaleSetupArtifacts -SetupDir $setupDir -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots -SetupBaseName $cleanupBaseName
     } catch {
         Write-Warning "Cleanup of stale setup artifacts on failure aborted: $_"
     }
