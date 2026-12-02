@@ -55,9 +55,21 @@ public static class CeoCustomerOrdersAndQuotesChecks
                 cmd.ExecuteNonQuery();
             }
 
-            // 2. Seed test products
+            // 2. Seed test products (explicitly bind discrete Piece and fractional Meter units for UOM-R02 parity)
             Guid productId = LpiProcureToPayRuntimeChecks.SeedProduct(paths.DatabasePath, "PROD-QUO-1", "770001", "Industrial Tool Set", 50_000, 85_000, 20_000, 5_000);
             Guid otherProductId = LpiProcureToPayRuntimeChecks.SeedProduct(paths.DatabasePath, "PROD-QUO-2", "770002", "Safety Goggles", 10_000, 15_000, 10_000, 5_000);
+            using (SqliteConnection unitConn = new($"Data Source={paths.DatabasePath}"))
+            {
+                unitConn.Open();
+                using SqliteCommand u1 = unitConn.CreateCommand();
+                u1.CommandText = "UPDATE products SET unit_id = '00000000-0000-0000-0000-000000000101' WHERE id = $id;";
+                u1.Parameters.AddWithValue("$id", productId.ToString("D"));
+                u1.ExecuteNonQuery();
+                using SqliteCommand u2 = unitConn.CreateCommand();
+                u2.CommandText = "UPDATE products SET unit_id = '00000000-0000-0000-0000-000000000108' WHERE id = $id;";
+                u2.Parameters.AddWithValue("$id", otherProductId.ToString("D"));
+                u2.ExecuteNonQuery();
+            }
 
             // 3. Seed users & customers
             string cashierHash = SalrynPasswordHasher.HashPassword("Cashier123!").Value!;
@@ -76,7 +88,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
             // 4.1 Create Quotation
             var quoteLines = new List<CreateCustomerQuotationLineRequest>
             {
-                new(productId, "Industrial Tool Set", "770001", "pcs", 2000, 85_000, 5_000)
+                new(productId, "Industrial Tool Set", "770001", "Piece", 2000, 85_000, 5_000)
             };
             var createQuoteInput = new CreateCustomerQuotationRequest(
                 "Acme Construction Corp",
@@ -127,7 +139,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
             // 4.2 Create Customer Order (C08)
             var orderLines = new List<CreateCustomerOrderLineRequest>
             {
-                new(productId, "Industrial Tool Set", "770001", "pcs", 3000, 85_000)
+                new(productId, "Industrial Tool Set", "770001", "Piece", 3000, 85_000)
             };
             var createOrderInput = new CreateCustomerOrderRequest(
                 null,
@@ -163,8 +175,8 @@ public static class CeoCustomerOrdersAndQuotesChecks
                 CustomerName = "Two-Line Order",
                 Lines = new List<CreateCustomerOrderLineRequest>
                 {
-                    new(productId, "Industrial Tool Set", "770001", "pcs", 2000, 85_000),
-                    new(otherProductId, "Safety Goggles", "770002", "pcs", 500, 15_000)
+                    new(productId, "Industrial Tool Set", "770001", "Piece", 2000, 85_000),
+                    new(otherProductId, "Safety Goggles", "770002", "Meter", 500, 15_000)
                 }
             };
             var multiCreated = await service.CreateOrderAsync(managerId, "Manager Mike", multiInput);
@@ -191,19 +203,19 @@ public static class CeoCustomerOrdersAndQuotesChecks
             Assert(!noLine.IsSuccess && noLine.ErrorDetail.Code == "CustomerOrder.LinesRequired",
                 "CO-LINE-03 empty order must be deterministically rejected.");
             var invalidQuantity = await service.CreateOrderAsync(managerId, "Manager Mike",
-                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "pcs", 0, 85_000) } });
+                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "Piece", 0, 85_000) } });
             Assert(!invalidQuantity.IsSuccess && invalidQuantity.ErrorDetail.Code == "CustomerOrder.InvalidQuantity",
                 "CO-LINE-04 zero quantity must be rejected.");
             var invalidProduct = await service.CreateOrderAsync(managerId, "Manager Mike",
-                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(Guid.Empty, "Tool", null, "pcs", 1000, 85_000) } });
+                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(Guid.Empty, "Tool", null, "Piece", 1000, 85_000) } });
             Assert(!invalidProduct.IsSuccess && invalidProduct.ErrorDetail.Code == "CustomerOrder.InvalidLine",
                 "CO-LINE-04 empty product ID must be rejected.");
             var invalidPrice = await service.CreateOrderAsync(managerId, "Manager Mike",
-                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "pcs", 1000, -1) } });
+                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "Piece", 1000, -1) } });
             Assert(!invalidPrice.IsSuccess && invalidPrice.ErrorDetail.Code == "CustomerOrder.InvalidLine",
                 "CO-LINE-04 negative price must be rejected.");
             var overflowPrice = await service.CreateOrderAsync(managerId, "Manager Mike",
-                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "pcs", long.MaxValue, 85_000) } });
+                createOrderInput with { Lines = new[] { new CreateCustomerOrderLineRequest(productId, "Tool", null, "Piece", long.MaxValue, 85_000) } });
             Assert(!overflowPrice.IsSuccess && overflowPrice.ErrorDetail.Code == "CustomerOrder.AmountOverflow",
                 "CO-LINE-04 overflowing amount must be rejected.");
             Assert(beforeInvalid == ReadOrderMutationCounts(paths.DatabasePath),
@@ -357,8 +369,8 @@ public static class CeoCustomerOrdersAndQuotesChecks
                 "Duplicate SKU aggregation regression test",
                 new List<CreateCustomerOrderLineRequest>
                 {
-                    new(productId, "Industrial Tool Set", null, "pcs", 1000, 85_000),
-                    new(productId, "Industrial Tool Set", null, "pcs", 1000, 85_000)
+                    new(productId, "Industrial Tool Set", null, "Piece", 1000, 85_000),
+                    new(productId, "Industrial Tool Set", null, "Piece", 1000, 85_000)
                 }), CancellationToken.None);
             Assert(repeatedSkuOrderRes.IsSuccess, "Repeated-SKU order creation failed: " + repeatedSkuOrderRes.Error);
 
@@ -439,7 +451,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         {
                             productId = productId.ToString("D"),
                             productNameSnapshot = "Industrial Tool Set",
-                            unitNameSnapshot = "pcs",
+                            unitNameSnapshot = "Piece",
                             quantityX1000 = 1000,
                             unitPriceCents = 85_000,
                             discountCents = 0
@@ -567,7 +579,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         {
                             productId = productId.ToString("D"),
                             productNameSnapshot = "Industrial Tool Set",
-                            unitNameSnapshot = "pcs",
+                            unitNameSnapshot = "Piece",
                             quantityX1000 = 2000,
                             unitPriceCents = 85_000
                         }
@@ -625,9 +637,9 @@ public static class CeoCustomerOrdersAndQuotesChecks
                     lines = new object[]
                     {
                         new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set",
-                              unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L },
+                              unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L },
                         new { productId = otherProductId.ToString("D"), productNameSnapshot = "Safety Goggles",
-                              unitNameSnapshot = "pcs", quantityX1000 = 500L, unitPriceCents = 15_000L }
+                              unitNameSnapshot = "Meter", quantityX1000 = 500L, unitPriceCents = 15_000L }
                     }
                 };
                 var httpMultiResponse = await managerClient.PostAsJsonAsync("/api/customer-orders", httpMultiPayload);
@@ -671,13 +683,13 @@ public static class CeoCustomerOrdersAndQuotesChecks
                 var invalidQuantityResponse = await managerClient.PostAsJsonAsync("/api/customer-orders",
                     new { customerName = "Invalid Qty HTTP",
                           lines = new[] { new { productId, productNameSnapshot = "Tool",
-                            unitNameSnapshot = "pcs", quantityX1000 = 0L, unitPriceCents = 85_000L } } });
+                            unitNameSnapshot = "Piece", quantityX1000 = 0L, unitPriceCents = 85_000L } } });
                 Assert(invalidQuantityResponse.StatusCode == HttpStatusCode.BadRequest,
                     "CO-LINE-04 invalid quantity must return 400.");
                 var invalidPriceResponse = await managerClient.PostAsJsonAsync("/api/customer-orders",
                     new { customerName = "Invalid Price HTTP",
                           lines = new[] { new { productId, productNameSnapshot = "Tool",
-                            unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = -100L } } });
+                            unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = -100L } } });
                 Assert(invalidPriceResponse.StatusCode == HttpStatusCode.BadRequest,
                     "CO-LINE-04 negative price must return 400.");
                 Assert(beforeInvalidHttp == ReadOrderMutationCounts(paths.DatabasePath),
@@ -759,7 +771,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         {
                             productId = productId.ToString("D"),
                             productNameSnapshot = "Industrial Tool Set",
-                            unitNameSnapshot = "pcs",
+                            unitNameSnapshot = "Piece",
                             quantityX1000 = 2000,
                             unitPriceCents = 85_000
                         }
@@ -798,7 +810,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         {
                             productId = productId.ToString("D"),
                             productNameSnapshot = "Industrial Tool Set",
-                            unitNameSnapshot = "pcs",
+                            unitNameSnapshot = "Piece",
                             quantityX1000 = 2000L,
                             unitPriceCents = 85_000L,
                             discountCents = 0L
@@ -807,7 +819,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         {
                             productId = productId.ToString("D"),
                             productNameSnapshot = "Industrial Tool Set",
-                            unitNameSnapshot = "pcs",
+                            unitNameSnapshot = "Piece",
                             quantityX1000 = 1000L,
                             unitPriceCents = 79_000L,
                             discountCents = 1_500L
@@ -860,37 +872,37 @@ public static class CeoCustomerOrdersAndQuotesChecks
                     {
                         customerName = "Zero Qty Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 0L, unitPriceCents = 85_000L, discountCents = 0L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 0L, unitPriceCents = 85_000L, discountCents = 0L } }
                     },
                     new
                     {
                         customerName = "Negative Price Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = -1L, discountCents = 0L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = -1L, discountCents = 0L } }
                     },
                     new
                     {
                         customerName = "Negative Line Discount Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = -100L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = -100L } }
                     },
                     new
                     {
                         customerName = "Excessive Line Discount Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 90_000L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 90_000L } }
                     },
                     new
                     {
                         customerName = "Negative Doc Discount Client",
                         discountCents = -500L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
                     },
                     new
                     {
                         customerName = "Excessive Doc Discount Client",
                         discountCents = 90_000L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
                     },
                     new
                     {
@@ -902,13 +914,13 @@ public static class CeoCustomerOrdersAndQuotesChecks
                     {
                         customerName = "Unknown Product Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = Guid.NewGuid().ToString("D"), productNameSnapshot = "Missing Item", unitNameSnapshot = "pcs", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
+                        lines = new[] { new { productId = Guid.NewGuid().ToString("D"), productNameSnapshot = "Missing Item", unitNameSnapshot = "Piece", quantityX1000 = 1000L, unitPriceCents = 85_000L, discountCents = 0L } }
                     },
                     new
                     {
                         customerName = "Overflow Quotation Client",
                         discountCents = 0L,
-                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "pcs", quantityX1000 = long.MaxValue / 2L, unitPriceCents = 1000L, discountCents = 0L } }
+                        lines = new[] { new { productId = productId.ToString("D"), productNameSnapshot = "Industrial Tool Set", unitNameSnapshot = "Piece", quantityX1000 = long.MaxValue / 2L, unitPriceCents = 1000L, discountCents = 0L } }
                     }
                 ];
 
@@ -928,7 +940,7 @@ public static class CeoCustomerOrdersAndQuotesChecks
                         null,
                         0L,
                         null,
-                        new[] { new CreateCustomerQuotationLineRequest(productId, "Industrial Tool Set", null, "pcs", long.MaxValue / 2L, 1000L, 0L) }),
+                        new[] { new CreateCustomerQuotationLineRequest(productId, "Industrial Tool Set", null, "Piece", long.MaxValue / 2L, 1000L, 0L) }),
                     CancellationToken.None);
                 Assert(overflowServiceRes.IsFailure && overflowServiceRes.ErrorDetail.Code == "Quotation.AmountOverflow",
                     $"QUOTE-47 service overflow expected Quotation.AmountOverflow, got {overflowServiceRes.Error}");

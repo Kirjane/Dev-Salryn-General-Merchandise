@@ -176,6 +176,22 @@ public sealed partial class SqliteProcureToPayService
                     Error.Validation("Lpi.Receiving.RejectionReasonRequired", $"A rejection reason is required when rejecting quantity on '{poLine.ItemDescription}'."));
             }
 
+            foreach (long qtyToCheck in new[] { line.ActualDeliveredQtyX1000, line.AcceptedQtyX1000, line.RejectedQtyX1000 })
+            {
+                Result uomCheck = await ValidateProductQuantityUomAsync(
+                    connection,
+                    transaction,
+                    poLine.ProductId,
+                    qtyToCheck,
+                    poLine.ItemDescription,
+                    "Lpi.Receiving.FractionalQuantityNotAllowed",
+                    cancellationToken);
+                if (uomCheck.IsFailure)
+                {
+                    return Result<ReceivingReportModel>.Fail(uomCheck.ErrorDetail);
+                }
+            }
+
             if (line.AcceptedQtyX1000 > remainingOrdered)
             {
                 hasOverdelivery = true;
@@ -535,6 +551,22 @@ public sealed partial class SqliteProcureToPayService
                     return Result.Fail(Error.NotFound("Lpi.Receiving.ProductNotFound", $"Linked product '{line.ItemDescription}' was not found."));
                 }
 
+                foreach (long qtyToCheck in new[] { line.ActualDeliveredQtyX1000, line.AcceptedQtyX1000, line.RejectedQtyX1000 })
+                {
+                    Result uomCheck = await ValidateProductQuantityUomAsync(
+                        connection,
+                        transaction,
+                        productId,
+                        qtyToCheck,
+                        line.ItemDescription,
+                        "Lpi.Receiving.FractionalQuantityNotAllowed",
+                        cancellationToken);
+                    if (uomCheck.IsFailure)
+                    {
+                        return uomCheck;
+                    }
+                }
+
                 if (line.RejectedQtyX1000 > 0)
                 {
                     bool isDamaged = string.Equals(line.RejectionDisposition, "DamagedWriteOff", StringComparison.OrdinalIgnoreCase);
@@ -805,6 +837,19 @@ public sealed partial class SqliteProcureToPayService
         {
             return Result<StockCountAdjustmentModel>.Fail(
                 Error.Validation("Lpi.Adjustment.ProductNotTracked", "Target product was not found or does not track stock."));
+        }
+
+        Result countUomCheck = await ValidateProductQuantityUomAsync(
+            connection,
+            transaction,
+            request.ProductId,
+            request.ActualCountedQtyX1000,
+            request.ProductId.ToString("D"),
+            "Lpi.Adjustment.FractionalQuantityNotAllowed",
+            cancellationToken);
+        if (countUomCheck.IsFailure)
+        {
+            return Result<StockCountAdjustmentModel>.Fail(countUomCheck.ErrorDetail);
         }
 
         Guid locationId = request.LocationId ?? Guid.Parse(DefaultMainLocationId);
@@ -1089,6 +1134,28 @@ public sealed partial class SqliteProcureToPayService
                 return Result<SupplierReturnModel>.Fail(
                     Error.Validation("Lpi.SupplierReturn.InvalidQty",
                         $"Return quantity for '{rrLine.ItemDescription}' ({line.ReturnQtyX1000}) exceeds remaining accepted quantity ({remainingAcceptedX1000}). Previously returned: {previouslyReturnedX1000}."));
+            }
+
+            // UOM-R01 / UOM-R04: enforce discrete UOM for new/partial returns while preserving exact
+            // full reversal of a legacy fractional accepted quantity.
+            bool isExactLegacyFullReversal =
+                remainingAcceptedX1000 % 1000L != 0 &&
+                line.ReturnQtyX1000 == remainingAcceptedX1000;
+
+            if (!isExactLegacyFullReversal)
+            {
+                Result returnUomCheck = await ValidateProductQuantityUomAsync(
+                    connection,
+                    transaction,
+                    rrLine.ProductId,
+                    line.ReturnQtyX1000,
+                    rrLine.ItemDescription,
+                    "Lpi.SupplierReturn.FractionalQuantityNotAllowed",
+                    cancellationToken);
+                if (returnUomCheck.IsFailure)
+                {
+                    return Result<SupplierReturnModel>.Fail(returnUomCheck.ErrorDetail);
+                }
             }
 
             Guid productId = rrLine.ProductId.Value;

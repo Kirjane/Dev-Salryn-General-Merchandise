@@ -87,6 +87,23 @@ public sealed partial class SqliteProcureToPayService
         SqlitePragma.Apply(connection);
 
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+        foreach (var line in request.Lines)
+        {
+            Result uomCheck = await ValidateProductQuantityUomAsync(
+                connection,
+                transaction,
+                line.ProductId,
+                line.RequestedQtyX1000,
+                line.ItemDescription,
+                "Lpi.Requisition.FractionalQuantityNotAllowed",
+                cancellationToken);
+            if (uomCheck.IsFailure)
+            {
+                return Result<PurchaseRequisitionModel>.Fail(uomCheck.ErrorDetail);
+            }
+        }
+
         string prNumber = await AllocateSequenceInTransactionAsync(connection, transaction, "PR", cancellationToken);
         Guid prId = Guid.NewGuid();
         DateTimeOffset now = _timeProvider.GetUtcNow();
@@ -400,6 +417,19 @@ public sealed partial class SqliteProcureToPayService
                 {
                     return Result<PurchaseRequisitionModel>.Fail(
                         Error.Validation("Lpi.Requisition.InvalidApprovedQty", $"Approved quantity for '{line.ItemDescription}' must be between 0 and requested quantity."));
+                }
+
+                Result uomCheck = await ValidateProductQuantityUomAsync(
+                    connection,
+                    transaction,
+                    line.ProductId,
+                    approvedQty,
+                    line.ItemDescription,
+                    "Lpi.Requisition.FractionalQuantityNotAllowed",
+                    cancellationToken);
+                if (uomCheck.IsFailure)
+                {
+                    return Result<PurchaseRequisitionModel>.Fail(uomCheck.ErrorDetail);
                 }
 
                 await using SqliteCommand lineUpd = connection.CreateCommand();
@@ -986,6 +1016,22 @@ public sealed partial class SqliteProcureToPayService
         {
             return Result<PurchaseOrderModel>.Fail(
                 Error.Validation("Lpi.PurchaseOrder.SupplierInactive", "Cannot issue a purchase order to an inactive or unknown supplier."));
+        }
+
+        foreach (var line in request.Lines)
+        {
+            Result uomCheck = await ValidateProductQuantityUomAsync(
+                connection,
+                transaction,
+                line.ProductId,
+                line.OrderedQtyX1000,
+                line.ItemDescription,
+                "Lpi.PurchaseOrder.FractionalQuantityNotAllowed",
+                cancellationToken);
+            if (uomCheck.IsFailure)
+            {
+                return Result<PurchaseOrderModel>.Fail(uomCheck.ErrorDetail);
+            }
         }
 
         PurchaseRequisitionModel? sourcePr = null;

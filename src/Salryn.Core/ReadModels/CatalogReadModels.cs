@@ -17,7 +17,8 @@ public sealed record ProductListItemReadModel(
     Quantity ReorderLevel,
     bool TrackStock,
     ProductTaxClassification TaxClassification,
-    bool IsActive);
+    bool IsActive,
+    bool UnitAllowsDecimalQuantity = false);
 
 public sealed record ProductLookupReadModel(
     Guid Id,
@@ -31,7 +32,8 @@ public sealed record ProductLookupReadModel(
     bool TrackStock,
     bool AllowDiscount,
     ProductTaxClassification TaxClassification,
-    bool IsActive);
+    bool IsActive,
+    bool UnitAllowsDecimalQuantity = false);
 
 // Kirch: Product detail carries the full editable product state so edit screens do not overwrite missing fields.
 public sealed record ProductDetailReadModel(
@@ -59,7 +61,8 @@ public sealed record ProductDetailReadModel(
     bool IsActive,
     string? Notes,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    bool UnitAllowsDecimalQuantity = false);
 
 public sealed record ProductSearchFilter(
     string? SearchText,

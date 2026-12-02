@@ -33,7 +33,12 @@ public static class U1AccountsReceivableRuntimeChecks
 
             Guid userId = SeedUser(paths.DatabasePath);
             Guid productId = SeedProduct(paths.DatabasePath);
-            ManualTimeProvider clock = new(new DateTimeOffset(2026, 11, 7, 15, 59, 0, TimeSpan.Zero));
+            DateTimeOffset storeNow = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+            DateTimeOffset beforeMidnightUtc =
+                new DateTimeOffset(storeNow.Year, storeNow.Month, 7, 23, 59, 0, TimeSpan.FromHours(8)).ToUniversalTime();
+            DateTimeOffset afterMidnightUtc =
+                new DateTimeOffset(storeNow.Year, storeNow.Month, 8, 0, 1, 0, TimeSpan.FromHours(8)).ToUniversalTime();
+            ManualTimeProvider clock = new(beforeMidnightUtc);
             SqliteAccountsReceivableService receivables = new(composition.ConnectionFactory, clock);
             HostOperatorApiServices host = HostOperatorApiServices.Create(composition);
             Require((await host.ShiftService.OpenShiftAsync(userId, 0)).Ok, "U1 runtime shift must open.");
@@ -42,7 +47,7 @@ public static class U1AccountsReceivableRuntimeChecks
             ReceivableCustomer partialCustomer = await CreateCustomerAsync(receivables, userId, "Authoritative Partial", "09170000002");
             ReceivableCustomer reversedCustomer = await CreateCustomerAsync(receivables, userId, "Authoritative Reversed", "09170000003");
             ReceivableCustomer unpaidCustomer = await CreateCustomerAsync(receivables, userId, "Authoritative Unpaid", "09170000004");
-            DateOnly overdueDate = new(2026, 11, 5);
+            DateOnly overdueDate = new(storeNow.Year, storeNow.Month, 5);
 
             string fullRequestId = Guid.NewGuid().ToString("N");
             HostOperatorCheckoutResponse full = await CheckoutAsync(
@@ -111,7 +116,7 @@ public static class U1AccountsReceivableRuntimeChecks
             AccountsReceivableCollection paidCollection =
                 await AssertCollectionIdempotencyAsync(
                     receivables, paidCustomer.Id, 10_000, userId, paths.DatabasePath);
-            clock.SetUtcNow(new DateTimeOffset(2026, 11, 7, 16, 1, 0, TimeSpan.Zero));
+            clock.SetUtcNow(afterMidnightUtc);
             await AssertCollectionIdempotencyAsync(receivables, partialCustomer.Id, 3_000, userId, paths.DatabasePath);
 
             AccountsReceivableSummary summary = RequireSuccess(await receivables.GetSummaryAsync(), "U1 summary");
@@ -244,7 +249,8 @@ public static class U1AccountsReceivableRuntimeChecks
             SalrynLocalComposition composition = SalrynLocalComposition.Create(paths);
             await composition.InitializeDatabaseAsync().ConfigureAwait(false);
             Guid userId = SeedUser(paths.DatabasePath);
-            DateTimeOffset saleTime = new(2026, 11, 8, 8, 0, 0, TimeSpan.FromHours(8));
+            DateTimeOffset clockManila = clock.GetUtcNow().ToOffset(TimeSpan.FromHours(8));
+            DateTimeOffset saleTime = new(clockManila.Year, clockManila.Month, clockManila.Day, 8, 0, 0, TimeSpan.FromHours(8));
             using SqliteConnection connection = new($"Data Source={paths.DatabasePath}");
             connection.Open();
             using SqliteTransaction transaction = connection.BeginTransaction();

@@ -33,6 +33,17 @@ public sealed class ProductManagementApiService
 
         ProductManagementInput input = inputResult.Value;
 
+        Result<UnitReadModel> unitValidation = await ValidateActiveUnitAndReorderAsync(
+                input.UnitId,
+                input.ReorderLevel,
+                allowUnchangedLegacyReorder: false,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (unitValidation.IsFailure)
+        {
+            return Result<ProductManagementWriteResponse>.Fail(unitValidation.ErrorDetail);
+        }
+
         Result duplicateCheck = await EnsureBarcodeIsNotActiveDuplicateAsync(
                 input.Barcode,
                 excludeProductId: null,
@@ -146,6 +157,22 @@ public sealed class ProductManagementApiService
         }
 
         ProductManagementInput input = inputResult.Value;
+
+        bool allowUnchangedLegacyReorder =
+            input.UnitId == existing.UnitId &&
+            input.ReorderLevel == existing.ReorderLevel;
+
+        Result<UnitReadModel> unitValidation = await ValidateActiveUnitAndReorderAsync(
+                input.UnitId,
+                input.ReorderLevel,
+                allowUnchangedLegacyReorder,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (unitValidation.IsFailure)
+        {
+            return Result<ProductManagementWriteResponse>.Fail(unitValidation.ErrorDetail);
+        }
+
         Result duplicateCheck = await EnsureBarcodeIsNotActiveDuplicateAsync(
                 input.Barcode,
                 productId,
@@ -415,6 +442,38 @@ public sealed class ProductManagementApiService
     private static Guid? NormalizeOptionalGuid(Guid? value)
     {
         return value.HasValue && value.Value != Guid.Empty ? value.Value : null;
+    }
+
+    private async Task<Result<UnitReadModel>> ValidateActiveUnitAndReorderAsync(
+        Guid unitId,
+        Quantity reorderLevel,
+        bool allowUnchangedLegacyReorder,
+        CancellationToken cancellationToken)
+    {
+        Result<IReadOnlyList<UnitReadModel>> unitsResult = await _composition.CatalogReadRepository
+            .GetUnitsAsync(includeInactive: false, cancellationToken)
+            .ConfigureAwait(false);
+        if (unitsResult.IsFailure)
+        {
+            return Result<UnitReadModel>.Fail(unitsResult.ErrorDetail);
+        }
+
+        UnitReadModel? unit = unitsResult.Value.FirstOrDefault(value => value.Id == unitId);
+        if (unit is null)
+        {
+            return Result<UnitReadModel>.Fail(Error.Validation(
+                "Products.UnitUnavailable",
+                "The selected unit is unavailable. Refresh the unit list before submitting."));
+        }
+
+        if (!unit.AllowsDecimalQuantity && !reorderLevel.IsWholeNumber && !allowUnchangedLegacyReorder)
+        {
+            return Result<UnitReadModel>.Fail(Error.Validation(
+                "Products.FractionalQuantityNotAllowed",
+                $"Unit '{unit.Name}' requires whole-number reorder quantities."));
+        }
+
+        return Result<UnitReadModel>.Success(unit);
     }
 
     private sealed record ProductManagementInput(

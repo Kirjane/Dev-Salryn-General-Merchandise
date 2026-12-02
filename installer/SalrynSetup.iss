@@ -28,6 +28,9 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0-rc1"
 #endif
+#ifndef MyOutputBaseFilename
+  #define MyOutputBaseFilename "Salryn-General-Merchandise-BetaRC1-Setup"
+#endif
 #ifndef StagingDir
   #define StagingDir "..\artifacts\installer\staging\Salryn"
 #endif
@@ -59,7 +62,7 @@ DisableProgramGroupPage=no
 UsePreviousAppDir=yes
 
 OutputDir={#SetupOutputDir}
-OutputBaseFilename=Salryn-General-Merchandise-BetaRC1-Setup
+OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile={#MyAppIcon}
 WizardImageFile=..\assets\branding\salryn-wizard-large.bmp
 WizardSmallImageFile=..\assets\branding\salryn-wizard-small.bmp
@@ -163,7 +166,7 @@ begin
   begin
     MsgBox(
       'Salryn General Merchandise setup could not find the Microsoft Edge WebView2 Runtime bootstrapper.' + #13#10 +
-      'Re-download Salryn-General-Merchandise-BetaRC1-Setup.exe from Kirjane Information Technology Services and try again.',
+      'Re-download {#MyOutputBaseFilename}.exe from Kirjane Information Technology Services and try again.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -178,7 +181,7 @@ begin
   begin
     MsgBox(
       'Salryn General Merchandise could not start the WebView2 Runtime installer.' + #13#10 +
-      'Check your internet connection and run Salryn-General-Merchandise-BetaRC1-Setup.exe again as administrator.',
+      'Check your internet connection and run {#MyOutputBaseFilename}.exe again as administrator.',
       mbError, MB_OK);
     Result := False;
     Exit;
@@ -206,7 +209,7 @@ begin
     MsgBox(
       'WebView2 Runtime setup finished, but Salryn could not confirm the runtime is installed.' + #13#10 +
       'Reboot this PC, then open Salryn General Merchandise from the Start Menu or desktop shortcut.' + #13#10 +
-      'If the app still cannot start, re-run Salryn-General-Merchandise-BetaRC1-Setup.exe.',
+      'If the app still cannot start, re-run {#MyOutputBaseFilename}.exe.',
       mbError, MB_OK);
     Result := False;
     Exit;

@@ -79,7 +79,8 @@ public static class DefaultDatabaseInitializationFactory
             new ProcureToPayR2HardeningMigration(),
             new CustomerOrdersAndQuotationsSchemaMigration(),
             new CustomerOrdersHardeningSchemaMigration(),
-            new SupplierPaymentActualDisbursementDateMigration()
+            new SupplierPaymentActualDisbursementDateMigration(),
+            new GeneralMerchandiseUnitsExpansionMigration()
         };
 
         MigrationRunner migrationRunner = new(connectionFactory, migrations);

@@ -35,6 +35,7 @@ public sealed class InventoryManagementApiService
                 request.Quantity,
                 request.Reason,
                 requireReason: true,
+                allowLegacyFractionalClearance: false,
                 cancellationToken)
             .ConfigureAwait(false);
         if (inputResult.IsFailure)
@@ -127,6 +128,7 @@ public sealed class InventoryManagementApiService
                 request.Quantity,
                 request.Reason,
                 requireReason: true,
+                allowLegacyFractionalClearance: movementType == StockMovementType.AdjustmentRemove,
                 cancellationToken)
             .ConfigureAwait(false);
         if (inputResult.IsFailure)
@@ -205,6 +207,7 @@ public sealed class InventoryManagementApiService
         decimal quantity,
         string? reason,
         bool requireReason,
+        bool allowLegacyFractionalClearance,
         CancellationToken cancellationToken)
     {
         if (productId == Guid.Empty)
@@ -265,6 +268,24 @@ public sealed class InventoryManagementApiService
             return Result<InventoryWriteInput>.Fail(Error.Validation(
                 "Inventory.ProductNotStockTracked",
                 "Product is not configured for stock tracking."));
+        }
+
+        if (!product.UnitAllowsDecimalQuantity && !quantityResult.Value.IsWholeNumber)
+        {
+            // UOM-R04: permit audited removal ONLY when clearing an existing legacy fractional
+            // remainder back to a whole-number stock balance (never creating new fractional count stock).
+            bool isLegacyFractionalClearance =
+                allowLegacyFractionalClearance &&
+                product.StockOnHand.ValueX1000 % 1000L != 0 &&
+                quantityResult.Value.ValueX1000 <= product.StockOnHand.ValueX1000 &&
+                (product.StockOnHand.ValueX1000 - quantityResult.Value.ValueX1000) % 1000L == 0;
+
+            if (!isLegacyFractionalClearance)
+            {
+                return Result<InventoryWriteInput>.Fail(Error.Validation(
+                    "Inventory.FractionalQuantityNotAllowed",
+                    $"Unit '{product.UnitName}' requires whole-number quantities."));
+            }
         }
 
         return Result<InventoryWriteInput>.Success(new InventoryWriteInput(

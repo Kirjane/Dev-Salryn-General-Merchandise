@@ -55,6 +55,13 @@ public sealed class FastAddProductApiService
                 "The selected unit is unavailable. Refresh the unit list before submitting."));
         }
 
+        if (!unit.AllowsDecimalQuantity && !input.InitialStockQuantity.IsWholeNumber)
+        {
+            return Result<FastAddProductResponse>.Fail(Error.Validation(
+                "FastAdd.FractionalQuantityNotAllowed",
+                $"Unit '{unit.Name}' requires whole-number initial stock quantities."));
+        }
+
         Guid productId = Guid.NewGuid();
         Product product = new()
         {
@@ -109,7 +116,8 @@ public sealed class FastAddProductApiService
             input.InitialStockQuantity.ToUnits(),
             product.ReorderLevel.ToUnits(),
             product.TrackStock,
-            product.IsActive);
+            product.IsActive,
+            unit.AllowsDecimalQuantity);
 
         string message = stockMovementCreated
             ? "Product created, initial stock recorded, and product is ready for cart add."

@@ -1001,7 +1001,7 @@ export function ProductsPage({ onOpenInventory }: ProductsPageProps = {}) {
                   <option value="">Select unit</option>
                   {(unitsQuery.data ?? []).map((unit) => (
                     <option key={unit.id} value={unit.id}>
-                      {unit.name}
+                      {unit.abbreviation ? `${unit.name} (${unit.abbreviation})` : unit.name}
                     </option>
                   ))}
                 </select>

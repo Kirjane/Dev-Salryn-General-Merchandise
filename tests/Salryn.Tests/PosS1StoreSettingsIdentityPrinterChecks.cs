@@ -93,6 +93,14 @@ public static class PosS1StoreSettingsIdentityPrinterChecks
         Guid managerUserId = SeedUser(composition.DbPaths.DatabasePath, "doc-manager", "Manager Print", hash, Guid.Parse(DefaultSeedData.ManagerRoleId));
         Guid cashierUserId = SeedUser(composition.DbPaths.DatabasePath, "doc-cashier", "Cashier Print", hash, Guid.Parse(DefaultSeedData.CashierRoleId));
         Guid productId = LpiProcureToPayRuntimeChecks.SeedProduct(composition.DbPaths.DatabasePath, "DOC-APPLE", "880001", "Document Test Apple", 10_000, 15_000, 50_000, 5_000);
+        using (SqliteConnection unitConn = composition.ConnectionFactory.CreateConnection())
+        {
+            unitConn.Open();
+            using var unitCmd = unitConn.CreateCommand();
+            unitCmd.CommandText = "UPDATE products SET unit_id = (SELECT id FROM units WHERE is_active = 1 AND lower(trim(name)) = 'piece' LIMIT 1) WHERE id = $id;";
+            unitCmd.Parameters.AddWithValue("$id", productId.ToString("D"));
+            unitCmd.ExecuteNonQuery();
+        }
 
         SqliteProcureToPayService p2p = new(composition.ConnectionFactory, TimeProvider.System);
         var supplier = RequireOk(await p2p.CreateSupplierAsync(
@@ -135,17 +143,17 @@ public static class PosS1StoreSettingsIdentityPrinterChecks
         SqliteCustomerOrdersAndQuotesService quotesOrders = new(composition.ConnectionFactory);
         var quotation = RequireOk(await quotesOrders.CreateQuotationAsync(managerUserId, "Manager Print",
             new CreateCustomerQuotationRequest("Client Alpha", "09170001122", "Estimate note", 0, new DateOnly(2026, 12, 15),
-                new[] { new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "pc", 4_000, 15_000, 0) })), "customer quotation");
+                new[] { new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "Piece", 4_000, 15_000, 0) })), "customer quotation");
         var discountedQuotation = RequireOk(await quotesOrders.CreateQuotationAsync(managerUserId, "Manager Print",
             new CreateCustomerQuotationRequest("Client Beta Discounted", "09170001133", "Same-SKU discounted quote", 2_500, new DateOnly(2026, 12, 15),
                 new[]
                 {
-                    new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "pc", 2_000, 15_000, 1_000),
-                    new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "box", 1_000, 12_000, 500)
+                    new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "Piece", 2_000, 15_000, 1_000),
+                    new CreateCustomerQuotationLineRequest(productId, "Document Test Apple", "880001", "Piece", 1_000, 12_000, 500)
                 })), "discounted same-SKU customer quotation");
         var order = RequireOk(await quotesOrders.CreateOrderAsync(managerUserId, "Manager Print",
             new CreateCustomerOrderRequest(null, "Client Alpha", "09170001122", new DateOnly(2026, 11, 20), "Order booking",
-                new[] { new CreateCustomerOrderLineRequest(productId, "Document Test Apple", "880001", "pc", 4_000, 15_000) })), "customer order");
+                new[] { new CreateCustomerOrderLineRequest(productId, "Document Test Apple", "880001", "Piece", 4_000, 15_000) })), "customer order");
 
         // 7. AR Collection Acknowledgment
         SqliteAccountsReceivableService ar = new(composition.ConnectionFactory);

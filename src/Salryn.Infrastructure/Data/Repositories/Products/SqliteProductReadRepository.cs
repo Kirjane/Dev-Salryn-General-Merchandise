@@ -249,6 +249,7 @@ public sealed class SqliteProductReadRepository :
                 p.barcode,
                 p.name,
                 u.name AS unit_name,
+                u.allows_decimal_quantity AS unit_allows_decimal_quantity,
                 c.name AS category_name,
                 b.name AS brand_name,
                 p.selling_price_cents,
@@ -337,7 +338,8 @@ public sealed class SqliteProductReadRepository :
             reader.GetBoolValue("is_active"),
             reader.GetNullableString("notes"),
             reader.GetDateTimeOffsetValue("created_at"),
-            reader.GetNullableDateTimeOffsetValue("updated_at"));
+            reader.GetNullableDateTimeOffsetValue("updated_at"),
+            reader.GetBoolValue("unit_allows_decimal_quantity"));
     }
 
     // Kirch: SQLite stores nullable foreign keys as text, so this keeps nullable GUID parsing in one place.
@@ -363,7 +365,8 @@ public sealed class SqliteProductReadRepository :
             reader.GetBoolValue("track_stock"),
             reader.GetBoolValue("allow_discount"),
             ReadTaxClassification(reader, "tax_classification"),
-            reader.GetBoolValue("is_active"));
+            reader.GetBoolValue("is_active"),
+            reader.GetBoolValue("unit_allows_decimal_quantity"));
     }
 
     private static ProductListItemReadModel MapProductListItem(SqliteDataReader reader)
@@ -382,7 +385,8 @@ public sealed class SqliteProductReadRepository :
             reader.GetQuantityValue("reorder_level_x1000"),
             reader.GetBoolValue("track_stock"),
             ReadTaxClassification(reader, "tax_classification"),
-            reader.GetBoolValue("is_active"));
+            reader.GetBoolValue("is_active"),
+            reader.GetBoolValue("unit_allows_decimal_quantity"));
     }
 
     private static ProductTaxClassification ReadTaxClassification(SqliteDataReader reader, string columnName)
@@ -411,6 +415,7 @@ public sealed class SqliteProductReadRepository :
             b.name AS brand_name,
             p.unit_id,
             u.name AS unit_name,
+            u.allows_decimal_quantity AS unit_allows_decimal_quantity,
             p.supplier_id,
             s.name AS supplier_name,
             p.cost_price_cents,
@@ -438,6 +443,7 @@ public sealed class SqliteProductReadRepository :
             p.barcode,
             p.name,
             u.name AS unit_name,
+            u.allows_decimal_quantity AS unit_allows_decimal_quantity,
             p.selling_price_cents,
             p.cost_price_cents,
             p.stock_on_hand_x1000,

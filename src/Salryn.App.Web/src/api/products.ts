@@ -15,6 +15,7 @@ export type ProductListItem = {
   reorderLevel: number;
   trackStock: boolean;
   isActive: boolean;
+  unitAllowsDecimalQuantity?: boolean;
 };
 
 export type ProductDetail = {
@@ -42,12 +43,15 @@ export type ProductDetail = {
   notes: string | null;
   createdAt: string;
   updatedAt: string | null;
+  unitAllowsDecimalQuantity?: boolean;
 };
 
 export type CatalogOption = {
   id: string;
   name: string;
   isActive: boolean;
+  abbreviation?: string | null;
+  allowsDecimalQuantity?: boolean;
 };
 
 export type ProductSearchParams = {
