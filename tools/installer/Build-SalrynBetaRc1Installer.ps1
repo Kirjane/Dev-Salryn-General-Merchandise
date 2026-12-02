@@ -28,7 +28,6 @@ param(
     [string]$Version = "0.1.0-rc1",
     [string]$Configuration = "Release",
     [string]$OutputDir = "",
-    [string]$OutputBaseFilename = "",
     [string]$InnoSetupCompilerPath = "",
     [string]$ExpectedSourceSha = "",
     [string]$ExpectedStageManifestSha256 = "",
@@ -1462,6 +1461,47 @@ function Assert-OutputDirSafe {
     return $resolvedArtifact
 }
 
+function Resolve-SetupBaseName {
+    param(
+        [Parameter(Mandatory = $true)][string]$Version
+    )
+    if ($Version -eq "0.1.0-rc2") {
+        return "Salryn-General-Merchandise-BetaRC2-Setup"
+    }
+    return "Salryn-General-Merchandise-BetaRC1-Setup"
+}
+
+function Resolve-ContainedSetupExePath {
+    param(
+        [Parameter(Mandatory = $true)][string]$SetupDir,
+        [Parameter(Mandatory = $true)][string]$SetupBaseName,
+        [Parameter(Mandatory = $true)][string]$HeadSha
+    )
+    if ([string]::IsNullOrWhiteSpace($SetupBaseName)) {
+        Write-ProvenanceFailure -Code "INVALID_SETUP_BASENAME" -HeadSha $HeadSha -Detail "Setup basename cannot be empty or whitespace."
+    }
+    if ($SetupBaseName.Contains("..") -or
+        $SetupBaseName.Contains('\') -or
+        $SetupBaseName.Contains('/') -or
+        $SetupBaseName.Contains(':') -or
+        $SetupBaseName.EndsWith('.') -or
+        $SetupBaseName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$') {
+        Write-ProvenanceFailure -Code "INVALID_SETUP_BASENAME" -HeadSha $HeadSha -Detail "Setup basename must be a strict leaf-only safe name: '$SetupBaseName'."
+    }
+    if ($SetupBaseName -match '^(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') {
+        Write-ProvenanceFailure -Code "INVALID_SETUP_BASENAME" -HeadSha $HeadSha -Detail "Setup basename uses a reserved Windows device name: '$SetupBaseName'."
+    }
+
+    $canonicalSetupDir = [System.IO.Path]::GetFullPath($SetupDir).TrimEnd('\', '/')
+    $candidatePath = [System.IO.Path]::GetFullPath((Join-Path $canonicalSetupDir "$SetupBaseName.exe"))
+    $candidateParentRaw = [System.IO.Path]::GetDirectoryName($candidatePath)
+    $candidateParent = if ([string]::IsNullOrEmpty($candidateParentRaw)) { "" } else { $candidateParentRaw.TrimEnd('\', '/') }
+    if (-not [System.StringComparer]::OrdinalIgnoreCase.Equals($candidateParent, $canonicalSetupDir)) {
+        Write-ProvenanceFailure -Code "SETUP_PATH_ESCAPES_DIR" -HeadSha $HeadSha -Detail "Resolved setup path '$candidatePath' escapes setup directory '$canonicalSetupDir'."
+    }
+    return $candidatePath
+}
+
 function Remove-StaleSetupArtifacts {
     param(
         [Parameter(Mandatory = $true)][string]$SetupDir,
@@ -1472,13 +1512,13 @@ function Remove-StaleSetupArtifacts {
         [string]$SetupBaseName = "Salryn-General-Merchandise-BetaRC1-Setup"
     )
     [void](Assert-OutputDirSafe -ArtifactRoot $ArtifactRoot -RepoRoot $RepoRoot -HeadSha $HeadSha -ExtraProtectedRoots $ExtraProtectedRoots)
+    $setupExePath = Resolve-ContainedSetupExePath -SetupDir $SetupDir -SetupBaseName $SetupBaseName -HeadSha $HeadSha
     $setupDirItem = Get-Item -LiteralPath $SetupDir -Force -ErrorAction SilentlyContinue
     if ($null -eq $setupDirItem) { return }
     if (($setupDirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
         Write-ProvenanceFailure -Code "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN" -HeadSha $HeadSha -Detail "Setup directory cannot be a reparse point: $SetupDir"
     }
     Assert-NoReparsePointsOrTraversal -RootDir $SetupDir -HeadSha $HeadSha -ContextLabel "setup-dir" -ReparseErrorCode "OUTPUT_DIR_REPARSE_POINT_FORBIDDEN"
-    $setupExePath = Join-Path $SetupDir "$SetupBaseName.exe"
     foreach ($staleTarget in @($setupExePath, "$setupExePath.sha256.txt", "$setupExePath.provenance.json")) {
         $staleItem = Get-Item -LiteralPath $staleTarget -Force -ErrorAction SilentlyContinue
         if ($null -ne $staleItem) {
@@ -2936,14 +2976,8 @@ if ($redistSha256 -ne $expectedRedistSha) {
 }
 
 [void](Assert-OutputDirSafe -ArtifactRoot $artifactRoot -RepoRoot $repoRoot -HeadSha $headSha -ExtraProtectedRoots $AdditionalProtectedRoots)
-$resolvedSetupBaseName = if (-not [string]::IsNullOrWhiteSpace($OutputBaseFilename)) {
-    $OutputBaseFilename.Trim()
-} elseif ($Version -eq "0.1.0-rc2") {
-    "Salryn-General-Merchandise-BetaRC2-Setup"
-} else {
-    "Salryn-General-Merchandise-BetaRC1-Setup"
-}
-$setupExePath = Join-Path $setupDir "$resolvedSetupBaseName.exe"
+$resolvedSetupBaseName = Resolve-SetupBaseName -Version $Version
+$setupExePath = Resolve-ContainedSetupExePath -SetupDir $setupDir -SetupBaseName $resolvedSetupBaseName -HeadSha $headSha
 $shaFile = "$setupExePath.sha256.txt"
 $provenanceFile = "$setupExePath.provenance.json"
 
