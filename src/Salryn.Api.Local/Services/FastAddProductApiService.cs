@@ -88,10 +88,20 @@ public sealed class FastAddProductApiService
             UpdatedAt = null
         };
 
-        // One repository transaction owns product, MAIN-STORE bucket, stock-in and creation audit.
+        // One repository transaction owns product, location bucket, stock-in and creation audit.
         // A failed stock or audit stage rolls back the product, including for zero-stock creates.
         Result writeResult = await _fastAddWriter
-            .CreateAsync(product, input.InitialStockQuantity, session.UserId, cancellationToken)
+            .CreateAsync(
+                product, input.InitialStockQuantity,
+                session.UserId, cancellationToken,
+                request.LocationId,
+                allowOtherLocations:
+                    session.Permissions.Contains(
+                        LocalApiPermissions.InventoryAdjust,
+                        StringComparer.Ordinal) &&
+                    session.Permissions.Contains(
+                        LocalApiPermissions.InventoryView,
+                        StringComparer.Ordinal))
             .ConfigureAwait(false);
         if (writeResult.IsFailure)
         {
@@ -120,7 +130,7 @@ public sealed class FastAddProductApiService
             unit.AllowsDecimalQuantity);
 
         string message = stockMovementCreated
-            ? "Product created, initial stock recorded, and product is ready for cart add."
+            ? "Product created and initial stock recorded at the selected storage location."
             : "Product created with zero initial stock. Add stock before checkout if stock tracking blocks sale.";
 
         return Result<FastAddProductResponse>.Success(new FastAddProductResponse(

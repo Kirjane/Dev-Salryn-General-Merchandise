@@ -2,7 +2,10 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { closeHostShift, fetchHostShift, openHostShift, submitCheckout, type CheckoutEnvelope, type CheckoutPaymentRequest } from "../api/checkout";
 import { ApiError } from "../api/http";
-import { fastAddUnknownBarcode } from "../api/fastAddProduct";
+import {
+  fastAddUnknownBarcode,
+  fetchFastAddLocations,
+} from "../api/fastAddProduct";
 import { refreshAfterCommittedFastAdd } from "../utils/fastAddOutcome";
 import { fetchProducts, fetchProductUnits, type ProductListItem } from "../api/products";
 import { printReceiptForSale, type ReceiptPrintResult } from "../api/receiptPrint";
@@ -142,6 +145,7 @@ export function CheckoutPage() {
   const [fastAddUnitId, setFastAddUnitId] = useState("");
   const [fastAddSellingPrice, setFastAddSellingPrice] = useState("");
   const [fastAddInitialStock, setFastAddInitialStock] = useState("1");
+  const [fastAddLocationId, setFastAddLocationId] = useState("");
   const [fastAddError, setFastAddError] = useState<string | null>(null);
   const [attemptState, setAttemptState] = useState<CheckoutAttemptState>(initialAttemptState);
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(null);
@@ -168,6 +172,23 @@ export function CheckoutPage() {
   const shiftQuery = useQuery({ queryKey: ["host-checkout-shift"], queryFn: fetchHostShift, retry: false });
   const unitsQuery = useQuery({ queryKey: ["host-checkout-product-units"], queryFn: fetchProductUnits, retry: false });
   const productsQuery = useQuery({ queryKey: ["host-checkout-products", search, productPage], queryFn: () => fetchProducts({ search: search.trim() || undefined, isActive: true, page: productPage, pageSize: checkoutPageSize }), retry: false });
+  const fastAddLocationsQuery = useQuery({
+    queryKey: [
+      "fast-add-locations",
+      sessionQuery.data?.user?.userId,
+    ],
+    queryFn: fetchFastAddLocations,
+    enabled: showFastAdd,
+    retry: false,
+    staleTime: 0,
+  });
+
+  const fastAddLocations = fastAddLocationsQuery.data ?? [];
+
+  const selectedFastAddLocation = fastAddLocations.find(
+    location => location.id === fastAddLocationId
+  );
+
   const canCreateReceivable =
     (sessionQuery.data?.user?.permissions.includes("Receivables.CreateCreditSale") ?? false) &&
     (licenseQuery.data?.enabledFeatures.includes("ReceivablesUtangLedger") ?? false);
@@ -319,8 +340,13 @@ export function CheckoutPage() {
     finally { setIsBarcodeAdding(false); focusScanField(); }
   }
 
-  function openFastAddForBarcode(barcode: string) { const preserved = normalizeBarcode(barcode); setFastAddBarcode(preserved); setFastAddProductName(""); setFastAddSellingPrice(""); setFastAddInitialStock("1"); setFastAddError(null); setShowFastAdd(true); setBarcodeStatus("Product not found. Complete Fast Add to create this product explicitly."); }
-  function validateFastAdd(): string | null { if (!fastAddProductName.trim()) return "Product name is required."; if (!normalizeBarcode(fastAddBarcode)) return "Barcode is required."; if (!fastAddUnitId) return "Unit is required."; if (toNumber(fastAddSellingPrice) <= 0) return "Selling price must be greater than zero."; if (toNumber(fastAddInitialStock) < 0) return "Initial stock quantity cannot be negative."; return null; }
+  function openFastAddForBarcode(barcode: string) { const preserved = normalizeBarcode(barcode); setFastAddBarcode(preserved); setFastAddProductName(""); setFastAddSellingPrice(""); setFastAddInitialStock("1"); setFastAddLocationId(""); setFastAddError(null); setShowFastAdd(true); setBarcodeStatus("Product not found. Complete Fast Add to create this product explicitly."); }
+  function validateFastAdd(): string | null {
+    if (fastAddLocationsQuery.isFetching ||
+        fastAddLocationsQuery.isError ||
+        !selectedFastAddLocation)
+      return "Select an available stock destination.";
+     if (!fastAddProductName.trim()) return "Product name is required."; if (!normalizeBarcode(fastAddBarcode)) return "Barcode is required."; if (!fastAddUnitId) return "Unit is required."; if (toNumber(fastAddSellingPrice) <= 0) return "Selling price must be greater than zero."; if (toNumber(fastAddInitialStock) < 0) return "Initial stock quantity cannot be negative."; return null; }
 
   async function handleSubmitFastAdd() {
     if (isFastAdding) return;
@@ -330,6 +356,10 @@ export function CheckoutPage() {
       notify.warning("Product was not created", validation);
       return;
     }
+
+    const destination = selectedFastAddLocation;
+
+    if (!destination) return;
 
     setIsFastAdding(true);
     setFastAddError(null);
@@ -341,6 +371,7 @@ export function CheckoutPage() {
         unitId: fastAddUnitId,
         sellingPrice: toNumber(fastAddSellingPrice),
         initialStockQuantity: toNumber(fastAddInitialStock),
+        locationId: destination.id,
       });
     } catch (error) {
       // This branch only covers the create HTTP request, not post-commit catalog refresh.
@@ -355,18 +386,39 @@ export function CheckoutPage() {
     try {
       // An OK Fast Add response confirms the product, stock and audit are committed.
       // Never reclassify a subsequent UI/catalog failure as failed product creation.
-      addProduct(result.product);
-      setBarcodeStatus(`${result.product.name} created by Fast Add and added to cart.`);
+      const addToCart =
+        destination.code === "MAIN-STORE" &&
+        stockState(result.product).canAdd;
+
+      if (addToCart) {
+        addProduct(result.product);
+        setBarcodeStatus(
+          `${result.product.name} created by Fast Add and added to cart.`
+        );
+      } else {
+        setBarcodeStatus(
+          `${result.product.name} created at ${destination.name}. Not added to cart.`
+        );
+      }
       setShowFastAdd(false);
       setSearch("");
       setProductPage(1);
-      notify.success("Product created", "The product was saved and added to the active cart.");
+      notify.success(
+        "Product created",
+        addToCart
+          ? "The product was saved and added to the active cart."
+          : destination.code !== "MAIN-STORE"
+            ? "Stock saved at the selected location. Transfer stock to the shop before checkout."
+            : "Product saved without available shop stock."
+      );
 
       const catalogRefreshed = await refreshAfterCommittedFastAdd(
         () => productsQuery.refetch({ throwOnError: true }),
       );
       if (!catalogRefreshed) {
-        setBarcodeStatus("Product saved and added to cart. Catalog refresh failed; refresh products before another scan.");
+        setBarcodeStatus(
+          "Product saved. Catalog refresh failed; refresh products before another scan."
+        );
         notify.warning("Catalog refresh unavailable", "Product creation succeeded. Refresh the product list; do not create this barcode again.");
       }
     } catch {
@@ -881,7 +933,68 @@ export function CheckoutPage() {
       {showConfirmCheckout ? <Dialog title="Review Checkout" onClose={() => setShowConfirmCheckout(false)} footer={<><Button variant="secondary" onClick={() => setShowConfirmCheckout(false)} disabled={isSubmittingCheckout}>Cancel</Button><Button variant="success" onClick={() => void handleSubmitCheckout()} disabled={isSubmittingCheckout || !canReviewCheckout}>{isSubmittingCheckout ? "Committing..." : "Confirm Sale"}</Button></>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="warning" title="Final review before sale commit">Sale commits only after Confirm Sale. Printing is attempted only after a committed sale and only when Print Receipt is clicked.</Alert><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Cart</p><p className="text-lg font-semibold text-slate-950">{cartLines.length} line(s) · {formatQuantity(itemQuantityTotal)} item(s)</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Total</p><p className="text-lg font-semibold text-slate-950">{formatMoney(subtotal)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Payment method</p><p className="text-lg font-semibold text-slate-950">{paymentMode === "Cash" ? "Cash" : paymentMode === "GCash" ? "GCash" : paymentMode === "Maya" ? "Maya" : paymentMode === "Debit" ? "Debit card" : paymentMode === "Utang" ? "Utang (Full)" : paymentMode === "CashUtang" ? "Cash + Utang" : "Mixed Tender"}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">{activeUtangCents > 0 ? "Utang balance" : "Change"}</p><p className={`text-lg font-semibold ${activeUtangCents > 0 ? "text-blue-800" : "text-emerald-700"}`}>{activeUtangCents > 0 ? fromCents(activeUtangCents) : fromCents(estimatedChangeCents)}</p></div></div><div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200">{cartLines.map((line) => <div key={line.product.id} className="flex justify-between gap-3 border-b border-slate-100 px-3 py-2 last:border-b-0"><div><p className="font-semibold text-slate-900">{line.product.name}</p><p className="text-xs text-slate-500">{formatQuantity(line.quantity)} × {formatMoney(line.product.sellingPrice)}</p></div><p className="font-semibold text-slate-900">{fromCents(lineTotalCents(line.product.sellingPrice, line.quantity))}</p></div>)}</div></div></Dialog> : null}
       {showAddCustomer ? <Dialog title="Add Utang customer" onClose={() => setShowAddCustomer(false)} footer={<><Button variant="secondary" onClick={() => setShowAddCustomer(false)}>Cancel</Button><Button onClick={() => void handleAddCustomer()} disabled={!newCustomerName.trim()}>Add and select</Button></>}><div className="grid gap-3"><div><label htmlFor="checkout-new-customer-name" className="mb-1 block text-xs font-semibold uppercase text-slate-500">Full name</label><TextInput id="checkout-new-customer-name" value={newCustomerName} onChange={(event) => setNewCustomerName(event.target.value)} /></div><div><label htmlFor="checkout-new-customer-phone" className="mb-1 block text-xs font-semibold uppercase text-slate-500">Phone</label><TextInput id="checkout-new-customer-phone" value={newCustomerPhone} onChange={(event) => setNewCustomerPhone(event.target.value)} /></div></div></Dialog> : null}
 
-      {showFastAdd ? <Dialog title="Fast Add Unknown Barcode" onClose={() => setShowFastAdd(false)} footer={<><Button variant="secondary" onClick={() => setShowFastAdd(false)} disabled={isFastAdding}>Cancel</Button><Button variant="success" onClick={() => void handleSubmitFastAdd()} disabled={isFastAdding || unitsQuery.isLoading}>{isFastAdding ? "Creating..." : "Create Product and Add to Cart"}</Button></>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="warning" title="Explicit cashier confirmation required">This creates a minimal active product and optional initial stock entry for the preserved unknown barcode. It does not reduce stock; checkout remains the only sale stock-reducing operation.</Alert>{fastAddError ? <Alert tone="danger" title="Fast Add error">{fastAddError}</Alert> : null}{unitsQuery.isError ? <Alert tone="danger" title="Units unavailable">{describeCheckoutBackendError(unitsQuery.error)}</Alert> : null}<div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="fast-add-barcode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Barcode</label><TextInput id="fast-add-barcode" value={fastAddBarcode} readOnly aria-readonly="true" /><p className="mt-1 text-xs text-slate-500">Preserved from the unknown scan/search input.</p></div><div><label htmlFor="fast-add-name" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Product name</label><TextInput id="fast-add-name" value={fastAddProductName} onChange={(event) => setFastAddProductName(event.target.value)} placeholder="Product name" /></div><div><label htmlFor="fast-add-unit" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Unit</label><select id="fast-add-unit" className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900" value={fastAddUnitId} onChange={(event) => setFastAddUnitId(event.target.value)}><option value="">Select unit</option>{(unitsQuery.data ?? []).map((unit) => <option key={unit.id} value={unit.id}>{unit.abbreviation ? `${unit.name} (${unit.abbreviation})` : unit.name}</option>)}</select></div><div><label htmlFor="fast-add-price" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Selling price</label><TextInput id="fast-add-price" value={fastAddSellingPrice} onChange={(event) => setFastAddSellingPrice(event.target.value)} placeholder="0.00" inputMode="decimal" /></div><div><label htmlFor="fast-add-stock" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Initial stock quantity</label><TextInput id="fast-add-stock" value={fastAddInitialStock} onChange={(event) => setFastAddInitialStock(event.target.value)} placeholder="0" inputMode="decimal" /><p className="mt-1 text-xs text-slate-500">Must be zero or higher. Positive quantity creates an initial stock entry.</p></div></div><p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">Duplicate barcode is rejected by the local API. Product creation is explicit and uses the local product/inventory write path.</p></div></Dialog> : null}
+      {showFastAdd ? <Dialog title="Fast Add Unknown Barcode" onClose={() => setShowFastAdd(false)} footer={<><Button variant="secondary" onClick={() => setShowFastAdd(false)} disabled={isFastAdding}>Cancel</Button><Button variant="success" onClick={() => void handleSubmitFastAdd()} disabled={
+          isFastAdding ||
+          unitsQuery.isLoading ||
+          fastAddLocationsQuery.isFetching ||
+          fastAddLocationsQuery.isError ||
+          !selectedFastAddLocation
+        }>{isFastAdding
+          ? "Creating..."
+          : selectedFastAddLocation?.code === "MAIN-STORE" &&
+            toNumber(fastAddInitialStock) > 0
+            ? "Create Product and Add to Cart"
+            : "Create Product"}</Button></>}><div className="space-y-4 text-sm text-slate-700"><Alert tone="warning" title="Explicit cashier confirmation required">This creates a minimal active product and optional initial stock entry for the preserved unknown barcode. It does not reduce stock; checkout remains the only sale stock-reducing operation.</Alert>{fastAddError ? <Alert tone="danger" title="Fast Add error">{fastAddError}</Alert> : null}{unitsQuery.isError ? <Alert tone="danger" title="Units unavailable">{describeCheckoutBackendError(unitsQuery.error)}</Alert> : null}<div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="fast-add-barcode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Barcode</label><TextInput id="fast-add-barcode" value={fastAddBarcode} readOnly aria-readonly="true" /><p className="mt-1 text-xs text-slate-500">Preserved from the unknown scan/search input.</p></div><div><label htmlFor="fast-add-name" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Product name</label><TextInput id="fast-add-name" value={fastAddProductName} onChange={(event) => setFastAddProductName(event.target.value)} placeholder="Product name" /></div><div><label htmlFor="fast-add-unit" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Unit</label><select id="fast-add-unit" className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900" value={fastAddUnitId} onChange={(event) => setFastAddUnitId(event.target.value)}><option value="">Select unit</option>{(unitsQuery.data ?? []).map((unit) => <option key={unit.id} value={unit.id}>{unit.abbreviation ? `${unit.name} (${unit.abbreviation})` : unit.name}</option>)}</select></div><div><label htmlFor="fast-add-price" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Selling price</label><TextInput id="fast-add-price" value={fastAddSellingPrice} onChange={(event) => setFastAddSellingPrice(event.target.value)} placeholder="0.00" inputMode="decimal" /></div><div><label htmlFor="fast-add-stock" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Initial stock quantity</label><TextInput id="fast-add-stock" value={fastAddInitialStock} onChange={(event) => setFastAddInitialStock(event.target.value)} placeholder="0" inputMode="decimal" /><p className="mt-1 text-xs text-slate-500">Must be zero or higher. Positive quantity creates an initial stock entry.</p></div></div>
+<div className="space-y-2">
+  <label
+    htmlFor="fast-add-destination"
+    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+  >
+    Initial stock destination
+  </label>
+
+  {fastAddLocationsQuery.isFetching ? (
+    <p>Loading storage locations...</p>
+  ) : fastAddLocationsQuery.isError ? (
+    <>
+      <Alert tone="danger">
+        Storage locations could not be loaded.
+      </Alert>
+      <Button
+        variant="secondary"
+        onClick={() => void fastAddLocationsQuery.refetch()}
+      >
+        Retry locations
+      </Button>
+    </>
+  ) : (
+    <select
+      id="fast-add-destination"
+      className="h-10 w-full rounded-md border border-slate-300 bg-white px-3"
+      value={fastAddLocationId}
+      disabled={isFastAdding}
+      onChange={event => setFastAddLocationId(event.target.value)}
+    >
+      <option value="">Select destination</option>
+      {fastAddLocations.map(location => (
+        <option key={location.id} value={location.id}>
+          {location.code === "MAIN-STORE"
+            ? "Shop / Main Store"
+            : location.name}
+        </option>
+      ))}
+    </select>
+  )}
+
+  {selectedFastAddLocation &&
+   selectedFastAddLocation.code !== "MAIN-STORE" ? (
+    <Alert tone="info">
+      Stock will be recorded at this location.
+      The product will not be automatically added to the cart.
+    </Alert>
+  ) : null}
+</div>
+<p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">Duplicate barcode is rejected by the local API. Product creation is explicit and uses the local product/inventory write path.</p></div></Dialog> : null}
 
       {completedSale ? <Dialog title="Sale Completed" onClose={() => setCompletedSale(null)} footer={<><Button className="min-h-12" variant="secondary" onClick={() => void handlePrintCompletedReceipt()} disabled={!completedSale.saleId || isPrintingReceipt}>{isPrintingReceipt ? "Printing..." : "Print Receipt"}</Button><Button className="min-h-12" variant="success" onClick={() => void startNewSale()}>New Sale (F5)</Button></>}><div className="space-y-4 text-sm text-slate-700"><div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{completedSale.paymentMode === "Cash" ? "Cash sale committed" : completedSale.paymentMode === "GCash" ? "GCash sale committed" : completedSale.paymentMode === "Maya" ? "Maya sale committed" : completedSale.paymentMode === "Debit" ? "Debit card sale committed" : completedSale.paymentMode === "Utang" ? "Utang credit sale committed" : completedSale.paymentMode === "CashUtang" ? "Cash + Utang sale committed" : "Mixed tender sale committed"}</p><p className="mt-2 text-2xl font-bold text-emerald-900">{completedSale.receiptNumber ?? "Receipt pending"}</p><p className="mt-1 text-xs text-emerald-800">Keep this receipt number for your store records.</p><details className="mt-3 rounded-md border border-emerald-100 bg-white/70 px-3 py-2 text-left text-xs text-emerald-900"><summary className="cursor-pointer font-medium text-emerald-800">Support details</summary><p className="mt-2">This checkout receipt number is the store reference for this sale (not an official government receipt).</p><p className="mt-1 font-mono">Sale ID: {completedSale.saleId ?? "—"}</p></details></div><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Total</p><p className="text-lg font-semibold text-slate-950">{fromCents(completedSale.totalCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">Amount paid</p><p className="text-lg font-semibold text-slate-950">{fromCents(completedSale.amountPaidCents)}</p></div><div className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">{completedSale.balanceDueCents > 0 ? "Utang balance" : "Change"}</p><p className="text-lg font-semibold text-emerald-700">{completedSale.balanceDueCents > 0 ? fromCents(completedSale.balanceDueCents) : fromCents(completedSale.changeCents)}</p></div></div><Alert tone={completedSale.fileReceiptStatus === "Written" ? "success" : "warning"} title="Receipt file status">{completedSale.fileReceiptStatus === "Written" ? `Receipt file created${completedSale.fileReceiptPath ? `: ${completedSale.fileReceiptPath}` : "."}` : completedSale.fileReceiptStatus ? `Receipt file status: ${completedSale.fileReceiptStatus}${completedSale.fileReceiptError ? ` — ${completedSale.fileReceiptError}` : ""}` : "Receipt file status was not included in this checkout response."}</Alert><Alert tone="info" title="Saved under Sales & Receipts">The sale is saved under Sales & Receipts for receipt snapshot preview, detail review, and later reprint. Stay on Checkout to print or start a new sale.</Alert>{printResult ? <Alert tone={printTone(printResult.status)} title="Printer adapter status">{printResult.message}{printResult.errorMessage ? ` — ${printResult.errorMessage}` : ""} Source: {printResult.source}. Adapter: {printResult.adapterName}.</Alert> : <Alert tone="info" title="Printer adapter status">Printing is optional. Sale remains committed if printer is disabled, unavailable, or failed.</Alert>}<p className="text-xs text-slate-500">Print Receipt uses the persisted receipt snapshot/file source through the printer adapter. It does not start a new sale. New Sale remains a separate action.</p>{checkoutResult ? <p className="rounded-md bg-slate-100 p-3 text-slate-700">{checkoutResult.checkout.message}</p> : null}</div></Dialog> : null}
     </div>
