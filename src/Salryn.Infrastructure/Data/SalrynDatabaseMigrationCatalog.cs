@@ -2,7 +2,7 @@ namespace Salryn.Infrastructure.Data;
 
 internal static class SalrynDatabaseMigrationCatalog
 {
-    public const int SupportedMigrationVersion = 33;
+    public const int SupportedMigrationVersion = 34;
     // SupportedMigrationVersion = 32
     // SupportedMigrationVersion = 26
     // SupportedMigrationVersion = 24
@@ -62,6 +62,7 @@ internal static class SalrynDatabaseMigrationCatalog
         (30, "customer_quotation_lines"),
         (30, "customer_orders"),
         (30, "customer_order_lines"),
+        (34, "stock_transfers"),
     };
 
     private static readonly string[] LegacyCoreTables =
