@@ -86,7 +86,11 @@ public sealed record SaleHistoryItemResponse(
     decimal AmountPaid,
     decimal Change,
     string Status,
-    string? VoidReason);
+    string? VoidReason)
+{
+    public decimal CreditOriginated { get; init; }
+    public IReadOnlyList<SalePaymentResponse> Payments { get; init; } = Array.Empty<SalePaymentResponse>();
+}
 
 public sealed record SaleItemDetailResponse(
     Guid Id,

@@ -122,7 +122,15 @@ internal static class ReadModelMapper
             model.AmountPaid.ToPesos(),
             model.Change.ToPesos(),
             model.Status.ToString(),
-            model.VoidReason);
+            model.VoidReason)
+        {
+            CreditOriginated = model.CreditOriginated.ToPesos(),
+            Payments = model.Payments.Select(payment => new SalePaymentResponse(
+                payment.Id,
+                payment.Method.ToString(),
+                payment.Amount.ToPesos(),
+                payment.PaidAt)).ToList()
+        };
 
     public static SaleDetailResponse ToSaleDetail(SaleDetailReadModel model) =>
         new(
