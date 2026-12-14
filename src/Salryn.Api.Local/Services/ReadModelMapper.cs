@@ -34,7 +34,10 @@ internal static class ReadModelMapper
             model.ReorderLevel.ToUnits(),
             model.TrackStock,
             model.IsActive,
-            model.UnitAllowsDecimalQuantity);
+            model.UnitAllowsDecimalQuantity)
+        {
+            ShopStockOnHand = model.ShopStockOnHand?.ToUnits()
+        };
 
     public static ProductListItemResponse ToProductListItem(ProductDetailReadModel model) =>
         new(
@@ -51,7 +54,10 @@ internal static class ReadModelMapper
             model.ReorderLevel.ToUnits(),
             model.TrackStock,
             model.IsActive,
-            model.UnitAllowsDecimalQuantity);
+            model.UnitAllowsDecimalQuantity)
+        {
+            ShopStockOnHand = model.ShopStockOnHand?.ToUnits()
+        };
 
     public static ProductDetailResponse ToProductDetail(ProductDetailReadModel model) =>
         new(
@@ -79,7 +85,10 @@ internal static class ReadModelMapper
             model.Notes,
             model.CreatedAt,
             model.UpdatedAt,
-            model.UnitAllowsDecimalQuantity);
+            model.UnitAllowsDecimalQuantity)
+        {
+            ShopStockOnHand = model.ShopStockOnHand?.ToUnits()
+        };
 
     public static CatalogOptionResponse ToCatalogOption(CategoryReadModel model) =>
         new(model.Id, model.Name, model.IsActive);

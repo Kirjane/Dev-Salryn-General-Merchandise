@@ -75,20 +75,77 @@ function isOpenShift(state: string | undefined): boolean {
   return (state ?? "").localeCompare("Open", undefined, { sensitivity: "accent" }) === 0 || (state ?? "").localeCompare("Opened", undefined, { sensitivity: "accent" }) === 0;
 }
 
+function shopAvailability(product: ProductListItem): number | null {
+  const value = product.shopStockOnHand;
+
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0
+    ? value
+    : null;
+}
+
 function stockState(product: ProductListItem): StockState {
-  if (!product.isActive) return { label: "Inactive", tone: "danger", canAdd: false, helper: "Product is inactive." };
-  if (!product.trackStock) return { label: "Untracked", tone: "info", canAdd: true, helper: "Stock is not tracked for this item." };
-  if (product.stockOnHand <= 0) return { label: "Out of stock", tone: "danger", canAdd: false, helper: "Tracked item has no available stock." };
-  if (product.stockOnHand <= product.reorderLevel) return { label: "Low stock", tone: "warning", canAdd: true, helper: `${formatQuantity(product.stockOnHand)} left; reorder at ${formatQuantity(product.reorderLevel)}.` };
-  return { label: "In stock", tone: "success", canAdd: true, helper: `${formatQuantity(product.stockOnHand)} available.` };
+  if (!product.isActive)
+    return {
+      label: "Inactive",
+      tone: "danger",
+      canAdd: false,
+      helper: "Product is inactive.",
+    };
+
+  if (!product.trackStock)
+    return {
+      label: "Untracked",
+      tone: "info",
+      canAdd: true,
+      helper: "Stock is not tracked for this item.",
+    };
+
+  const available = shopAvailability(product);
+
+  if (available === null)
+    return {
+      label: "Stock unavailable",
+      tone: "danger",
+      canAdd: false,
+      helper: "Shop stock cannot be verified. Refresh or reconcile inventory.",
+    };
+
+  if (available <= 0 || (!product.unitAllowsDecimalQuantity && available < 1))
+    return {
+      label: "Out of stock",
+      tone: "danger",
+      canAdd: false,
+      helper: "Tracked item has no available shop stock.",
+    };
+
+  if (available <= product.reorderLevel)
+    return {
+      label: "Low stock",
+      tone: "warning",
+      canAdd: true,
+      helper: `${formatQuantity(available)} left in shop.`,
+    };
+
+  return {
+    label: "In stock",
+    tone: "success",
+    canAdd: true,
+    helper: `${formatQuantity(available)} available in shop.`,
+  };
 }
 
 function maxQuantity(product: ProductListItem): number | null {
   if (!product.trackStock) return null;
+
+  const available = shopAvailability(product) ?? 0;
+
   return product.unitAllowsDecimalQuantity
-    ? Math.max(0, Math.round(product.stockOnHand * 1000) / 1000)
-    : Math.max(0, Math.floor(product.stockOnHand));
+    ? Math.max(0, Math.round(available * 1000) / 1000)
+    : Math.max(0, Math.floor(available));
 }
+
 function roundAwayFromZero(value: number): number {
   return value >= 0 ? Math.floor(value + 0.5) : Math.ceil(value - 0.5);
 }

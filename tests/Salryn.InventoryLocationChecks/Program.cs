@@ -542,5 +542,154 @@ Check(FastBucket(authorizedProduct.Id, warehouse) == 15000,
 Check(FastBucket(authorizedProduct.Id, shop) == 0,
     "Authorized warehouse creation leaves shop unchanged");
 
+
+// GM-01: Shop-specific availability read-model qualification.
+
+var productReader = new Salryn.Infrastructure.Data.Repositories.Products
+    .SqliteProductReadRepository(composition.ConnectionFactory);
+
+async Task CheckAvailability(
+    Guid id,
+    string name,
+    long consolidated,
+    long? shopAvailable,
+    string scenario)
+{
+    var detail = await productReader.FindDetailByIdAsync(id);
+
+    Check(detail.IsSuccess && detail.Value is not null,
+        scenario + ": product detail loaded");
+
+    Check(detail.Value!.StockOnHand.ValueX1000 == consolidated,
+        scenario + ": detail consolidated stock correct");
+
+    Check(detail.Value!.ShopStockOnHand?.ValueX1000 == shopAvailable,
+        scenario + ": detail shop availability correct");
+
+    var search = await productReader.SearchAsync(
+        new Salryn.Core.ReadModels.ProductSearchFilter(
+            name,
+            null,
+            null,
+            true,
+            false,
+            new Salryn.Core.ReadModels.PageRequest(1, 50)));
+
+    Check(search.IsSuccess,
+        scenario + ": catalog search succeeds");
+
+    var item = search.Value.Items.SingleOrDefault(x => x.Id == id);
+
+    Check(item is not null &&
+          item.StockOnHand.ValueX1000 == consolidated,
+        scenario + ": catalog consolidated stock correct");
+
+    Check(item is not null &&
+          item.ShopStockOnHand?.ValueX1000 == shopAvailable,
+        scenario + ": catalog shop availability correct");
+}
+
+await CheckAvailability(
+    warehouseProduct.Id,
+    warehouseProduct.Name,
+    100000,
+    0,
+    "Warehouse-only inventory");
+
+Check((await repository.TransferStockAsync(
+    Guid.NewGuid(),
+    warehouseProduct.Id,
+    warehouse,
+    shop,
+    Quantity.FromUnits(20).Value,
+    actor,
+    "QA checkout replenishment")).IsSuccess,
+    "Transfer makes warehouse stock available at shop");
+
+await CheckAvailability(
+    warehouseProduct.Id,
+    warehouseProduct.Name,
+    100000,
+    20000,
+    "Inventory after transfer");
+
+await CheckAvailability(
+    shopProduct.Id,
+    shopProduct.Name,
+    20000,
+    20000,
+    "Shop-only inventory");
+
+// Synthetic legacy fixture in disposable QA database only.
+
+var availabilityLegacy = NewProduct("QA-AVAILABILITY-LEGACY");
+
+Check((await fastAdd.CreateAsync(
+    availabilityLegacy,
+    Quantity.FromUnits(7).Value,
+    actor)).IsSuccess,
+    "Legacy availability fixture created");
+
+using (var connection = composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        DELETE FROM product_stock_buckets
+        WHERE product_id = $id;
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$id", availabilityLegacy.Id.ToString("D"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Synthetic legacy fixture has no location buckets");
+}
+
+await CheckAvailability(
+    availabilityLegacy.Id,
+    availabilityLegacy.Name,
+    7000,
+    7000,
+    "Legacy inventory compatibility");
+
+// Intentionally inconsistent synthetic fixture.
+// Unknown availability must not be presented as sellable stock.
+
+using (var connection = composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        INSERT INTO product_stock_buckets
+            (id, product_id, location_id, bucket_status,
+             quantity_x1000, updated_at)
+        VALUES
+            ($bucket, $product, $location,
+             'Available', 3000, $now);
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$bucket", Guid.NewGuid().ToString("D"));
+    cmd.Parameters.AddWithValue(
+        "$product", availabilityLegacy.Id.ToString("D"));
+    cmd.Parameters.AddWithValue(
+        "$location", shop.ToString("D"));
+    cmd.Parameters.AddWithValue(
+        "$now", DateTimeOffset.UtcNow.ToString("O"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Synthetic unreconciled inventory fixture created");
+}
+
+await CheckAvailability(
+    availabilityLegacy.Id,
+    availabilityLegacy.Name,
+    7000,
+    null,
+    "Unreconciled inventory");
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);

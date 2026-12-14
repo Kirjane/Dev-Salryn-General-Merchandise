@@ -45,6 +45,10 @@ for (const scenario of [
         barcode: "9999999999901",
         sellingPrice: 25,
         stockOnHand: scenario.quantity,
+        shopStockOnHand:
+          scenario.destination.code === "MAIN-STORE"
+            ? scenario.quantity
+            : 0,
         trackStock: true,
         isActive: true,
       };

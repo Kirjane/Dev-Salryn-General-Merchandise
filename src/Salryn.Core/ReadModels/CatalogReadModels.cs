@@ -1,4 +1,4 @@
-﻿using Salryn.Core.Models;
+using Salryn.Core.Models;
 using Salryn.Core.ValueObjects;
 
 namespace Salryn.Core.ReadModels;
@@ -18,7 +18,10 @@ public sealed record ProductListItemReadModel(
     bool TrackStock,
     ProductTaxClassification TaxClassification,
     bool IsActive,
-    bool UnitAllowsDecimalQuantity = false);
+    bool UnitAllowsDecimalQuantity = false)
+{
+    public Quantity? ShopStockOnHand { get; init; }
+}
 
 public sealed record ProductLookupReadModel(
     Guid Id,
@@ -62,7 +65,10 @@ public sealed record ProductDetailReadModel(
     string? Notes,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    bool UnitAllowsDecimalQuantity = false);
+    bool UnitAllowsDecimalQuantity = false)
+{
+    public Quantity? ShopStockOnHand { get; init; }
+}
 
 public sealed record ProductSearchFilter(
     string? SearchText,

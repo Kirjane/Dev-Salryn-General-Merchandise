@@ -19,7 +19,25 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
     {
     }
 
-    public Task<Result> CreateAsync(
+    public async Task<Result> CreateAsync(
+        Product product,
+        Quantity initialStockQuantity,
+        Guid operatorId,
+        CancellationToken cancellationToken = default,
+        Guid? destinationLocationId = null,
+        bool allowOtherLocations = true)
+    {
+        var result = await CreateWithDestinationAsync(
+            product, initialStockQuantity, operatorId,
+            cancellationToken, destinationLocationId,
+            allowOtherLocations);
+
+        return result.IsSuccess
+            ? Result.Success()
+            : Result.Fail(result.ErrorDetail);
+    }
+
+    public Task<Result<bool>> CreateWithDestinationAsync(
         Product product,
         Quantity initialStockQuantity,
         Guid operatorId,
@@ -36,7 +54,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
             product.StockOnHand != Quantity.Zero || initialStockQuantity.ValueX1000 < 0 ||
             operatorId == Guid.Empty)
         {
-            return Task.FromResult(Result.Fail(Error.Validation(
+            return Task.FromResult(Result<bool>.Fail(Error.Validation(
                 "FastAdd.InvalidAtomicWrite",
                 "Fast Add requires a new active tracked product, valid operator and zero starting balance.")));
         }
@@ -81,7 +99,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
 
             if (string.IsNullOrWhiteSpace(locationId))
             {
-                return Task.FromResult(Result.Fail(Error.Validation(
+                return Task.FromResult(Result<bool>.Fail(Error.Validation(
                     "FastAdd.InvalidDestination",
                     "An active sellable storage location is required; no product was created.")));
             }
@@ -89,7 +107,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
             if (!allowOtherLocations &&
                 locationCode != "MAIN-STORE")
             {
-                return Task.FromResult(Result.Fail(
+                return Task.FromResult(Result<bool>.Fail(
                     Error.Forbidden(
                         "FastAdd.DestinationPermissionDenied",
                         "Warehouse stock creation requires inventory permission.")));
@@ -152,7 +170,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
                     stock.Parameters.AddWithValue("$id", product.Id.ToString("D"));
                     if (stock.ExecuteNonQuery() != 1)
                     {
-                        return Task.FromResult(Result.Fail(Error.Unexpected(
+                        return Task.FromResult(Result<bool>.Fail(Error.Unexpected(
                             "FastAdd.ProductStockUpdateFailed",
                             "Product stock update failed; no Fast Add data was committed.")));
                     }
@@ -188,7 +206,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
                     createdAt, Guid.Parse(locationId));
                 if (bucketSync.IsFailure)
                 {
-                    return Task.FromResult(bucketSync);
+                    return Task.FromResult(Result<bool>.Fail(bucketSync.ErrorDetail));
                 }
             }
 
@@ -238,7 +256,7 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
                     reader.GetInt64(1) != initialStockQuantity.ValueX1000 ||
                     reader.Read())
                 {
-                    return Task.FromResult(Result.Fail(Error.Unexpected(
+                    return Task.FromResult(Result<bool>.Fail(Error.Unexpected(
                         "FastAdd.StockInvariantFailed",
                         "Fast Add stock and destination bucket did not reconcile; transaction rolled back.")));
                 }
@@ -246,25 +264,25 @@ public sealed class SqliteFastAddProductWriteRepository : SqliteRepositoryBase
 
             cancellationToken.ThrowIfCancellationRequested();
             transaction.Commit();
-            return Task.FromResult(Result.Success());
+            return Task.FromResult(Result<bool>.Success(locationCode == "MAIN-STORE"));
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19 &&
             (ex.Message.Contains("products.barcode", StringComparison.OrdinalIgnoreCase) ||
              ex.Message.Contains("idx_products_barcode_active", StringComparison.OrdinalIgnoreCase)))
         {
-            return Task.FromResult(Result.Fail(Error.Conflict(
+            return Task.FromResult(Result<bool>.Fail(Error.Conflict(
                 "Products.DuplicateBarcode",
                 "Barcode is already assigned to another active product.")));
         }
         catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 787)
         {
-            return Task.FromResult(Result.Fail(Error.Validation(
+            return Task.FromResult(Result<bool>.Fail(Error.Validation(
                 "FastAdd.InvalidReference",
                 "Fast Add contains an invalid unit, product or operator reference.")));
         }
         catch (Exception ex) when (ex is SqliteException or InvalidOperationException or OverflowException)
         {
-            return Task.FromResult(Unexpected("FastAdd.AtomicWriteFailed", ex));
+            return Task.FromResult(Unexpected<bool>("FastAdd.AtomicWriteFailed", ex));
         }
     }
 }
