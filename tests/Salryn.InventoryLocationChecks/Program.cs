@@ -691,5 +691,509 @@ await CheckAvailability(
     null,
     "Unreconciled inventory");
 
+
+// GM-01: Actual sale and void location conservation.
+
+var saleProduct = NewProduct("QA-SALE-LOCATION");
+
+Check((await fastAdd.CreateAsync(
+    saleProduct,
+    Quantity.FromUnits(100).Value,
+    actor,
+    destinationLocationId: warehouse)).IsSuccess,
+    "Sale fixture receives 100 warehouse units");
+
+void CheckSaleStock(long shopQty, long warehouseQty, long total)
+{
+    Check(FastBucket(saleProduct.Id, shop) == shopQty,
+        $"Sale fixture shop stock = {shopQty / 1000}");
+
+    Check(FastBucket(saleProduct.Id, warehouse) == warehouseQty,
+        $"Sale fixture warehouse stock = {warehouseQty / 1000}");
+
+    Check(FastScalar("""
+        SELECT stock_on_hand_x1000
+        FROM products WHERE id = $id;
+        """, saleProduct.Id) == total,
+        $"Sale fixture consolidated stock = {total / 1000}");
+}
+
+async Task<(Guid Id, Salryn.Core.Common.Result Result)> Sell(int units)
+{
+    Guid saleId = Guid.NewGuid();
+    Quantity quantity = Quantity.FromUnits(units).Value;
+    Money total = Money.FromCents(
+        saleProduct.SellingPrice.Cents * units);
+
+    var sale = new Sale
+    {
+        Id = saleId,
+        ReceiptNumber = "QA-" + saleId.ToString("N"),
+        CashierUserId = actor,
+        Subtotal = total,
+        Total = total,
+        AmountPaid = total,
+        Change = Money.Zero,
+        Status = SaleStatus.Completed,
+        ReceiptSnapshot = "QA location sale receipt"
+    };
+
+    var item = new SaleItem
+    {
+        SaleId = saleId,
+        ProductId = saleProduct.Id,
+        ProductNameSnapshot = saleProduct.Name,
+        BarcodeSnapshot = saleProduct.Barcode?.Value,
+        UnitNameSnapshot = "pc",
+        Quantity = quantity,
+        UnitPrice = saleProduct.SellingPrice,
+        CostPrice = saleProduct.CostPrice,
+        LineTotal = total
+    };
+
+    var payment = new Payment
+    {
+        SaleId = saleId,
+        Method = PaymentMethod.Cash,
+        Amount = total
+    };
+
+    var movement = new StockMovement
+    {
+        ProductId = saleProduct.Id,
+        MovementType = StockMovementType.Sale,
+        QuantityChange = quantity,
+        CostPrice = saleProduct.CostPrice,
+        ReferenceType = "SALE",
+        ReferenceId = saleId,
+        UserId = actor,
+        Reason = "QA location sale"
+    };
+
+    var result = await composition.SaleWriteRepository
+        .AddCompletedSaleAsync(
+            sale,
+            new[] { item },
+            new[] { payment },
+            new[] { movement });
+
+    return (saleId, result);
+}
+
+void CheckRejectedSale(Guid id)
+{
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM sales WHERE id = $id;
+        """, id) == 0,
+        "Rejected sale leaves no receipt");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM payments WHERE sale_id = $id;
+        """, id) == 0,
+        "Rejected sale leaves no payment");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM sale_items WHERE sale_id = $id;
+        """, id) == 0,
+        "Rejected sale leaves no sale items");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE reference_id = $id;
+        """, id) == 0,
+        "Rejected sale leaves no stock movement");
+}
+
+CheckSaleStock(0, 100000, 100000);
+
+var warehouseOnly = await Sell(1);
+
+Check(warehouseOnly.Result.IsFailure &&
+      warehouseOnly.Result.ErrorDetail.Code ==
+          "Sales.InsufficientLocationStock",
+      "Warehouse-only sale refused by backend");
+
+CheckRejectedSale(warehouseOnly.Id);
+CheckSaleStock(0, 100000, 100000);
+
+Check((await repository.TransferStockAsync(
+    Guid.NewGuid(),
+    saleProduct.Id,
+    warehouse,
+    shop,
+    Quantity.FromUnits(20).Value,
+    actor,
+    "QA sale replenishment")).IsSuccess,
+    "Transfer 20 units to shop");
+
+CheckSaleStock(20000, 80000, 100000);
+
+var excessive = await Sell(21);
+
+Check(excessive.Result.IsFailure &&
+      excessive.Result.ErrorDetail.Code ==
+          "Sales.InsufficientLocationStock",
+      "Sale exceeding shop stock refused");
+
+CheckRejectedSale(excessive.Id);
+CheckSaleStock(20000, 80000, 100000);
+
+var completed = await Sell(5);
+
+Check(completed.Result.IsSuccess,
+    "Five-unit sale completed");
+
+CheckSaleStock(15000, 80000, 95000);
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM payments
+    WHERE sale_id = $id;
+    """, completed.Id) == 1,
+    "Completed sale records exactly one payment");
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM stock_movements
+    WHERE reference_id = $id
+      AND qty_change_x1000 = -5000;
+    """, completed.Id) == 1,
+    "Completed sale records exact deduction");
+
+StockMovement ReverseSale() => new()
+{
+    ProductId = saleProduct.Id,
+    MovementType = StockMovementType.VoidSale,
+    QuantityChange = Quantity.FromUnits(5).Value,
+    CostPrice = saleProduct.CostPrice,
+    ReferenceType = "SALE",
+    ReferenceId = completed.Id,
+    UserId = actor,
+    Reason = "QA sale reversal"
+};
+
+var voided = await composition.SaleWriteRepository
+    .MarkVoidedAsync(
+        completed.Id,
+        actor,
+        "QA sale reversal",
+        new[] { ReverseSale() });
+
+Check(voided.IsSuccess,
+    "Completed sale successfully voided");
+
+CheckSaleStock(20000, 80000, 100000);
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM stock_movements
+    WHERE reference_id = $id
+      AND qty_change_x1000 = 5000;
+    """, completed.Id) == 1,
+    "Void records exactly one restoration");
+
+var duplicateVoid = await composition.SaleWriteRepository
+    .MarkVoidedAsync(
+        completed.Id,
+        actor,
+        "QA duplicate reversal",
+        new[] { ReverseSale() });
+
+Check(duplicateVoid.IsFailure,
+    "Duplicate void refused");
+
+CheckSaleStock(20000, 80000, 100000);
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM payments
+    WHERE sale_id = $id;
+    """, completed.Id) == 1,
+    "Void preserves original payment");
+
+// Diagnostic only: explicit location lineage is not yet implemented.
+
+long recordedLocations = FastScalar("""
+    SELECT COUNT(*) FROM stock_movements
+    WHERE reference_id = $id
+      AND location_id = $location;
+    """, completed.Id, shop);
+
+Check(recordedLocations == 2,
+    "Sale and void persist the original selling location");
+
+Console.WriteLine(
+    $"LOCATION LINEAGE VERIFIED: {recordedLocations}/2");
+
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM stock_movements
+    WHERE reference_id = $id
+      AND location_id = $location
+      AND qty_change_x1000 = -5000;
+    """, completed.Id, shop) == 1,
+    "Completed sale persists exact selling location");
+
+
+// GM-01: Historical reversal qualification.
+
+var historicalSale = await Sell(5);
+
+Check(historicalSale.Result.IsSuccess,
+    "Historical location sale completed");
+
+CheckSaleStock(15000, 80000, 95000);
+
+StockMovement HistoricalReverse(
+    Guid saleId, int units, Money? cost) => new()
+{
+    ProductId = saleProduct.Id,
+    MovementType = StockMovementType.VoidSale,
+    QuantityChange = Quantity.FromUnits(units).Value,
+    CostPrice = cost,
+    ReferenceType = "SALE",
+    ReferenceId = saleId,
+    UserId = actor,
+    Reason = "QA historical reversal"
+};
+
+async Task CheckInvalidReversal(
+    StockMovement[] movements, string scenario)
+{
+    var rejected = await composition.SaleWriteRepository
+        .MarkVoidedAsync(
+            historicalSale.Id,
+            actor,
+            scenario,
+            movements);
+
+    Check(rejected.IsFailure &&
+          rejected.ErrorDetail.Code ==
+              "Sales.VoidMovementMismatch",
+          scenario + ": reversal rejected");
+
+    CheckSaleStock(15000, 80000, 95000);
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM sales
+        WHERE id = $id AND status = 2;
+        """, historicalSale.Id) == 1,
+        scenario + ": sale remains completed");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE reference_id = $id
+          AND qty_change_x1000 > 0;
+        """, historicalSale.Id) == 0,
+        scenario + ": no restoration persisted");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM payments
+        WHERE sale_id = $id;
+        """, historicalSale.Id) == 1,
+        scenario + ": payment preserved");
+}
+
+await CheckInvalidReversal(
+    new[] {
+        HistoricalReverse(
+            historicalSale.Id, 6, saleProduct.CostPrice)
+    },
+    "Excessive reversal quantity");
+
+await CheckInvalidReversal(
+    new[] {
+        HistoricalReverse(
+            historicalSale.Id, 4, saleProduct.CostPrice)
+    },
+    "Incomplete reversal quantity");
+
+await CheckInvalidReversal(
+    new[] {
+        HistoricalReverse(
+            historicalSale.Id, 5, Money.FromCents(999999))
+    },
+    "Incorrect historical cost");
+
+await CheckInvalidReversal(
+    Array.Empty<StockMovement>(),
+    "Missing reversal movements");
+
+// Simulate a changed selling-location configuration.
+// These changes occur ONLY in the disposable test database.
+
+void SetSellingLocation(bool changed)
+{
+    using var connection =
+        composition.ConnectionFactory.CreateConnection();
+
+    connection.Open();
+
+    using var transaction = connection.BeginTransaction();
+    using var cmd = connection.CreateCommand();
+
+    cmd.Transaction = transaction;
+
+    cmd.Parameters.AddWithValue(
+        "$shop", shop.ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$warehouse", warehouse.ToString("D"));
+
+    cmd.CommandText = changed
+        ? """
+          UPDATE inventory_locations
+          SET code = 'QA-HISTORICAL-SHOP'
+          WHERE id = $shop;
+
+          UPDATE inventory_locations
+          SET code = 'MAIN-STORE'
+          WHERE id = $warehouse;
+          """
+        : """
+          UPDATE inventory_locations
+          SET code = 'WAREHOUSE'
+          WHERE id = $warehouse;
+
+          UPDATE inventory_locations
+          SET code = 'MAIN-STORE'
+          WHERE id = $shop;
+          """;
+
+    if (cmd.ExecuteNonQuery() != 2)
+        throw new Exception("Location fixture update failed.");
+
+    transaction.Commit();
+}
+
+SetSellingLocation(true);
+
+try
+{
+    var historicalVoid = await composition.SaleWriteRepository
+        .MarkVoidedAsync(
+            historicalSale.Id,
+            actor,
+            "QA original location restoration",
+            new[] {
+                HistoricalReverse(
+                    historicalSale.Id,
+                    5,
+                    saleProduct.CostPrice)
+            });
+
+    Check(historicalVoid.IsSuccess,
+        "Void succeeds after selling-location change");
+
+    CheckSaleStock(20000, 80000, 100000);
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE reference_id = $id
+          AND location_id = $location
+          AND qty_change_x1000 = 5000;
+        """, historicalSale.Id, shop) == 1,
+        "Void restores historical location identity");
+
+    Check(FastScalar("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE reference_id = $id
+          AND location_id = $location
+          AND qty_change_x1000 > 0;
+        """, historicalSale.Id, warehouse) == 0,
+        "Void does not restore to newly configured shop");
+}
+finally
+{
+    SetSellingLocation(false);
+}
+
+// Simulate a pre-GM-R1 location-less sale movement.
+
+var legacySale = await Sell(2);
+
+Check(legacySale.Result.IsSuccess,
+    "Legacy sale fixture completed");
+
+CheckSaleStock(18000, 80000, 98000);
+
+using (var connection =
+    composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        UPDATE stock_movements
+        SET location_id = NULL
+        WHERE reference_id = $sale
+          AND qty_change_x1000 < 0;
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$sale", legacySale.Id.ToString("D"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Legacy location-less movement simulated");
+}
+
+var legacyVoid = await composition.SaleWriteRepository
+    .MarkVoidedAsync(
+        legacySale.Id,
+        actor,
+        "QA legacy sale reversal",
+        new[] {
+            HistoricalReverse(
+                legacySale.Id,
+                2,
+                saleProduct.CostPrice)
+        });
+
+Check(legacyVoid.IsSuccess,
+    "Legacy location-less sale remains voidable");
+
+CheckSaleStock(20000, 80000, 100000);
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM stock_movements
+    WHERE reference_id = $id
+      AND location_id = $location
+      AND qty_change_x1000 = 2000;
+    """, legacySale.Id, shop) == 1,
+    "Legacy reversal records original shop identity");
+
+// Deliberately create inconsistent stock in the
+// disposable QA database, never in production.
+
+using (var connection = composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        UPDATE product_stock_buckets
+        SET quantity_x1000 = 19000
+        WHERE product_id = $product
+          AND location_id = $location
+          AND bucket_status = 'Available';
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$product", saleProduct.Id.ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$location", shop.ToString("D"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Unreconciled sale fixture created");
+}
+
+var unreconciledSale = await Sell(1);
+
+Check(unreconciledSale.Result.IsFailure &&
+      unreconciledSale.Result.ErrorDetail.Code ==
+          "Inventory.StockLocationMismatch",
+      "Backend rejects unreconciled inventory");
+
+CheckRejectedSale(unreconciledSale.Id);
+
+CheckSaleStock(19000, 80000, 100000);
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);
