@@ -1195,5 +1195,685 @@ CheckRejectedSale(unreconciledSale.Id);
 
 CheckSaleStock(19000, 80000, 100000);
 
+
+// GM-02: Inventory on Hand dataset qualification.
+
+var snapshotTime = DateTimeOffset.UtcNow;
+
+var reportService =
+    new Salryn.Infrastructure.Reports.PreCrystalReportDatasetService(
+        new Salryn.Infrastructure.Data.Services
+            .SqliteOfficialReportingProjectionService(
+                composition.ConnectionFactory),
+        clock: () => snapshotTime,
+        inventoryConnectionFactory: composition.ConnectionFactory);
+
+var reportRequest =
+    new Salryn.Core.Services.Reports.ProductionReportDatasetRequest(
+        "inventory-on-hand",
+        snapshotTime.AddDays(-1),
+        snapshotTime,
+        null,
+        "LOCAL_SINGLE_STORE",
+        null,
+        actor,
+        null);
+
+var reportWarehouse = NewProduct("QA-REPORT-WAREHOUSE");
+
+Check((await fastAdd.CreateAsync(
+    reportWarehouse,
+    Quantity.FromUnits(50).Value,
+    actor,
+    destinationLocationId: warehouse)).IsSuccess,
+    "Warehouse-only report fixture created");
+
+var reportLegacy = NewProduct("QA-REPORT-LEGACY");
+
+Check((await fastAdd.CreateAsync(
+    reportLegacy,
+    Quantity.FromUnits(8).Value,
+    actor)).IsSuccess,
+    "Legacy report fixture created");
+
+// Remove buckets only in the disposable QA database.
+
+using (var connection =
+    composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        DELETE FROM product_stock_buckets
+        WHERE product_id = $id;
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$id", reportLegacy.Id.ToString("D"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Legacy report fixture has no buckets");
+}
+
+var reportResult =
+    await reportService.BuildDatasetAsync(reportRequest);
+
+Check(reportResult.IsSuccess,
+    "Inventory on Hand dataset generated");
+
+var snapshot = reportResult.Value;
+
+Check(snapshot.SafetyFlags.DatasetAvailable,
+    "Inventory dataset is available");
+
+Check(!snapshot.SafetyFlags.UsesCanonicalM5Projection,
+    "Inventory report remains separate from fiscal projection");
+
+Check(snapshot.Scope.RangeStart == snapshotTime &&
+      snapshot.Scope.RangeEnd == snapshotTime,
+    "Report identifies current snapshot time");
+
+Check(snapshot.Scope.DocumentKind == "INVENTORY_SNAPSHOT",
+    "Report explicitly identifies inventory snapshot");
+
+Check(snapshot.ContentSha256.Length == 64 &&
+      snapshot.DatasetSha256.Length == 64,
+    "Report contains integrity hashes");
+
+Check(snapshot.ControlTotals.Count == 0,
+    "Report does not aggregate incompatible units");
+
+Check(snapshot.Rows.Select(
+    r => r.Values["productId"]).Distinct().Count()
+        == snapshot.Rows.Count,
+    "Each product appears exactly once");
+
+IReadOnlyDictionary<string, string> ReportRow(Guid id) =>
+    snapshot.Rows.Single(
+        row => row.Values["productId"] == id.ToString("D")
+    ).Values;
+
+void CheckReportRow(
+    Guid id,
+    string expectedShop,
+    string expectedWarehouse,
+    string expectedTotal,
+    string expectedStatus)
+{
+    var row = ReportRow(id);
+
+    Check(row["shopQuantity"] == expectedShop,
+        "Report shop quantity = " + expectedShop);
+
+    Check(row["warehouseQuantity"] == expectedWarehouse,
+        "Report warehouse quantity = " + expectedWarehouse);
+
+    Check(row["recordedTotalQuantity"] == expectedTotal,
+        "Report recorded total = " + expectedTotal);
+
+    Check(row["sellableTotalQuantity"] == expectedTotal,
+        "Report sellable total reconciles");
+
+    Check(row["reconciliationStatus"] == expectedStatus,
+        "Report status = " + expectedStatus);
+
+    Check(!string.IsNullOrWhiteSpace(row["uom"]),
+        "Report preserves product UOM");
+}
+
+CheckReportRow(
+    reportWarehouse.Id,
+    "0", "50", "50", "RECONCILED");
+
+CheckReportRow(
+    warehouseProduct.Id,
+    "20", "80", "100", "RECONCILED");
+
+CheckReportRow(
+    shopProduct.Id,
+    "20", "0", "20", "RECONCILED");
+
+CheckReportRow(
+    zeroProduct.Id,
+    "0", "0", "0", "RECONCILED");
+
+CheckReportRow(
+    reportLegacy.Id,
+    "8", "0", "8", "LEGACY_SHOP_POLICY");
+
+var inconsistentRow = ReportRow(saleProduct.Id);
+
+Check(inconsistentRow["recordedTotalQuantity"] == "100",
+    "Unreconciled report preserves recorded aggregate");
+
+Check(inconsistentRow["reconciliationStatus"] ==
+    "RECONCILIATION_REQUIRED",
+    "Report flags inconsistent inventory");
+
+Check(inconsistentRow["shopQuantity"] == "" &&
+      inconsistentRow["warehouseQuantity"] == "" &&
+      inconsistentRow["sellableTotalQuantity"] == "",
+    "Report does not fabricate unreconciled quantities");
+
+CheckSaleStock(19000, 80000, 100000);
+
+Check(FastScalar("""
+    SELECT COUNT(*) FROM product_stock_buckets
+    WHERE product_id = $id;
+    """, reportLegacy.Id) == 0,
+    "Report does not mutate legacy stock allocation");
+
+var repeatedReport =
+    await reportService.BuildDatasetAsync(reportRequest);
+
+Check(repeatedReport.IsSuccess &&
+      repeatedReport.Value.ContentSha256 ==
+          snapshot.ContentSha256 &&
+      repeatedReport.Value.DatasetSha256 ==
+          snapshot.DatasetSha256,
+    "Unchanged snapshot produces deterministic hashes");
+
+var invalidScope = await reportService.BuildDatasetAsync(
+    reportRequest with
+    {
+        RegistrationScopeCode = "QA-INVALID-SCOPE"
+    });
+
+Check(invalidScope.IsFailure &&
+      invalidScope.ErrorDetail.Code ==
+          "Reports.InvalidInventoryScope",
+    "Inventory report rejects unsupported scope");
+
+
+// GM-02: Non-sellable inventory isolation.
+
+var damagedLocation = Guid.Parse(
+    "00000000-0000-0000-0000-000000000504");
+
+var reportProtected = NewProduct("QA-REPORT-PROTECTED");
+
+Check((await fastAdd.CreateAsync(
+    reportProtected,
+    Quantity.FromUnits(25).Value,
+    actor,
+    destinationLocationId: warehouse)).IsSuccess,
+    "Non-sellable report fixture created");
+
+// Synthetic quarantine and damaged stock.
+// This operates exclusively on the disposable QA database.
+
+using (var connection =
+    composition.ConnectionFactory.CreateConnection())
+{
+    connection.Open();
+
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        INSERT INTO product_stock_buckets
+            (id, product_id, location_id, bucket_status,
+             quantity_x1000, updated_at)
+        VALUES
+            ($qId, $product, $quarantine,
+             'Quarantine', 3000, $now),
+            ($dId, $product, $damaged,
+             'Damaged', 2000, $now);
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$qId", Guid.NewGuid().ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$dId", Guid.NewGuid().ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$product", reportProtected.Id.ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$quarantine", quarantine.ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$damaged", damagedLocation.ToString("D"));
+
+    cmd.Parameters.AddWithValue(
+        "$now", DateTimeOffset.UtcNow.ToString("O"));
+
+    Check(cmd.ExecuteNonQuery() == 2,
+        "Quarantine and damaged fixtures created");
+}
+
+var protectedReport =
+    await reportService.BuildDatasetAsync(reportRequest);
+
+Check(protectedReport.IsSuccess,
+    "Non-sellable inventory report generated");
+
+var protectedRow = protectedReport.Value.Rows.Single(
+    row => row.Values["productId"] ==
+        reportProtected.Id.ToString("D")).Values;
+
+Check(protectedRow["shopQuantity"] == "0",
+    "Non-sellable inventory does not enter shop");
+
+Check(protectedRow["warehouseQuantity"] == "25",
+    "Warehouse sellable stock remains 25");
+
+Check(protectedRow["nonSellableQuantity"] == "5",
+    "Three quarantine and two damaged units isolated");
+
+Check(protectedRow["recordedTotalQuantity"] == "25",
+    "Consolidated recorded inventory remains 25");
+
+Check(protectedRow["sellableTotalQuantity"] == "25",
+    "Non-sellable stock excluded from sellable total");
+
+Check(protectedRow["reconciliationStatus"] == "RECONCILED",
+    "Non-sellable inventory reconciles correctly");
+
+Check(FastScalar("""
+    SELECT stock_on_hand_x1000 FROM products
+    WHERE id = $id;
+    """, reportProtected.Id) == 25000,
+    "Report leaves persisted consolidated stock unchanged");
+
+Console.WriteLine("NON-SELLABLE INVENTORY ISOLATION VERIFIED");
+
+Console.WriteLine("INVENTORY ON HAND DATASET VERIFIED");
+
+
+// GM-02: Stock movement report qualification.
+
+var movementRequest = reportRequest with
+{
+    ReportKind = Salryn.Core.Services.Reports
+        .ProductionReportKinds.StockMovement,
+    RangeStart = snapshotTime.AddDays(-1),
+    RangeEnd = DateTimeOffset.UtcNow.AddMinutes(1)
+};
+
+var movementReport =
+    await reportService.BuildDatasetAsync(movementRequest);
+
+Check(movementReport.IsSuccess,
+    "Stock movement dataset generated");
+
+var movementDataset = movementReport.Value;
+
+Check(movementDataset.SafetyFlags.DatasetAvailable,
+    "Stock movement dataset available");
+
+Check(!movementDataset.SafetyFlags.UsesCanonicalM5Projection,
+    "Stock movements remain separate from fiscal projection");
+
+Check(movementDataset.Scope.DocumentKind ==
+    "INVENTORY_MOVEMENTS",
+    "Stock movement scope correctly identified");
+
+Check(movementDataset.Scope.RangeStart ==
+          movementRequest.RangeStart &&
+      movementDataset.Scope.RangeEnd ==
+          movementRequest.RangeEnd,
+    "Stock movement date range preserved");
+
+Check(movementDataset.ContentSha256.Length == 64 &&
+      movementDataset.DatasetSha256.Length == 64,
+    "Stock movement dataset contains integrity hashes");
+
+Check(movementDataset.ControlTotals.Count == 0,
+    "Movement report avoids incompatible UOM totals");
+
+var movementRows = movementDataset.Rows;
+
+Check(movementRows.Select(
+    r => (r.RowType, r.Values["eventId"]))
+    .Distinct().Count() == movementRows.Count,
+    "Each movement and transfer appears exactly once");
+
+var transferRow = movementRows.Single(
+    r => r.RowType == "stock-transfer" &&
+         r.Values["eventId"] == transferId.ToString("D"));
+
+Check(transferRow.Values["quantity"] == "20",
+    "Transfer quantity correctly reported");
+
+Check(transferRow.Values["consolidatedQuantityChange"] == "0",
+    "Transfer creates no consolidated stock increase");
+
+Check(transferRow.Values["sourceLocationId"] ==
+    warehouse.ToString("D"),
+    "Transfer preserves warehouse source");
+
+Check(transferRow.Values["destinationLocationId"] ==
+    shop.ToString("D"),
+    "Transfer preserves shop destination");
+
+Check(transferRow.Values["actorUserId"] ==
+    actor.ToString("D"),
+    "Transfer preserves responsible operator");
+
+Check(transferRow.Values["referenceType"] ==
+    "STOCK_TRANSFER",
+    "Transfer classified separately from ordinary movements");
+
+var saleMovementRows = movementRows.Where(
+    r => r.RowType == "stock-movement" &&
+         r.Values["referenceId"] == completed.Id.ToString("D"))
+    .ToArray();
+
+Check(saleMovementRows.Length == 2,
+    "Sale and void produce exactly two report records");
+
+var saleMovementRow = saleMovementRows.Single(
+    r => r.Values["movementType"] == "Sale");
+
+var voidMovementRow = saleMovementRows.Single(
+    r => r.Values["movementType"] == "VoidSale");
+
+Check(saleMovementRow.Values["consolidatedQuantityChange"] == "-5",
+    "Sale reports signed stock deduction");
+
+Check(voidMovementRow.Values["consolidatedQuantityChange"] == "5",
+    "Void reports signed stock restoration");
+
+Check(saleMovementRow.Values["locationId"] ==
+    shop.ToString("D"),
+    "Sale report preserves selling location");
+
+Check(voidMovementRow.Values["locationId"] ==
+    shop.ToString("D"),
+    "Void report preserves historical location");
+
+Check(saleMovementRow.Values["locationStatus"] == "RECORDED" &&
+      voidMovementRow.Values["locationStatus"] == "RECORDED",
+    "Recorded location lineage correctly classified");
+
+var legacyMovementRow = movementRows.Single(
+    r => r.RowType == "stock-movement" &&
+         r.Values["referenceId"] ==
+             legacySale.Id.ToString("D") &&
+         r.Values["movementType"] == "Sale");
+
+Check(legacyMovementRow.Values["locationId"] == "",
+    "Legacy report does not invent historical location");
+
+Check(legacyMovementRow.Values["locationStatus"] ==
+    "NOT_RECORDED",
+    "Legacy missing location explicitly identified");
+
+Check(!movementRows.Any(
+    r => r.Values["referenceId"] ==
+        unreconciledSale.Id.ToString("D")),
+    "Rejected transaction absent from report");
+
+Check(movementRows.Any(
+    r => r.RowType == "stock-movement" &&
+         r.Values["productId"] ==
+             reportWarehouse.Id.ToString("D") &&
+         r.Values["quantity"] == "50" &&
+         r.Values["locationId"] == warehouse.ToString("D")),
+    "Warehouse stock-in appears in actual movement report");
+
+// Verify exact date boundaries with a persisted event.
+
+var eventTime = DateTimeOffset.Parse(
+    transferRow.Values["createdAtUtc"],
+    System.Globalization.CultureInfo.InvariantCulture);
+
+var inclusiveReport =
+    await reportService.BuildDatasetAsync(
+        movementRequest with
+        {
+            RangeStart = eventTime,
+            RangeEnd = eventTime.AddTicks(1)
+        });
+
+Check(inclusiveReport.IsSuccess,
+    "Inclusive boundary dataset generated");
+
+Check(inclusiveReport.Value.Rows.Any(
+    r => r.RowType == "stock-transfer" &&
+         r.Values["eventId"] == transferId.ToString("D")),
+    "Range start includes exact event timestamp");
+
+var exclusiveReport =
+    await reportService.BuildDatasetAsync(
+        movementRequest with
+        {
+            RangeStart = eventTime.AddSeconds(-1),
+            RangeEnd = eventTime
+        });
+
+Check(exclusiveReport.IsSuccess,
+    "Exclusive boundary dataset generated");
+
+Check(!exclusiveReport.Value.Rows.Any(
+    r => r.RowType == "stock-transfer" &&
+         r.Values["eventId"] == transferId.ToString("D")),
+    "Range end excludes exact event timestamp");
+
+var equivalentOffsetReport =
+    await reportService.BuildDatasetAsync(
+        movementRequest with
+        {
+            RangeStart = eventTime.ToOffset(
+                TimeSpan.FromHours(8)),
+            RangeEnd = eventTime.AddTicks(1).ToOffset(
+                TimeSpan.FromHours(8))
+        });
+
+Check(equivalentOffsetReport.IsSuccess &&
+      equivalentOffsetReport.Value.Rows
+          .Select(r => (r.RowType, r.Values["eventId"]))
+          .SequenceEqual(
+              inclusiveReport.Value.Rows.Select(
+                  r => (r.RowType, r.Values["eventId"]))),
+    "Philippine time offset resolves equivalent events");
+
+var repeatedMovements =
+    await reportService.BuildDatasetAsync(movementRequest);
+
+Check(repeatedMovements.IsSuccess &&
+      repeatedMovements.Value.ContentSha256 ==
+          movementDataset.ContentSha256 &&
+      repeatedMovements.Value.DatasetSha256 ==
+          movementDataset.DatasetSha256,
+    "Unchanged movement report produces deterministic hashes");
+
+CheckSaleStock(19000, 80000, 100000);
+
+Console.WriteLine("STOCK MOVEMENT DATASET VERIFIED");
+
+
+// GM-02: Low Stock / Reorder qualification.
+// All fixture modifications target the disposable QA database.
+
+void SetReportReorder(
+    Guid id,
+    long threshold,
+    bool active = true,
+    bool tracked = true)
+{
+    using var connection =
+        composition.ConnectionFactory.CreateConnection();
+
+    connection.Open();
+    using var cmd = connection.CreateCommand();
+
+    cmd.CommandText = """
+        UPDATE products
+        SET reorder_level_x1000 = $threshold,
+            is_active = $active,
+            track_stock = $tracked
+        WHERE id = $id;
+        """;
+
+    cmd.Parameters.AddWithValue(
+        "$threshold", threshold);
+
+    cmd.Parameters.AddWithValue(
+        "$active", active ? 1 : 0);
+
+    cmd.Parameters.AddWithValue(
+        "$tracked", tracked ? 1 : 0);
+
+    cmd.Parameters.AddWithValue(
+        "$id", id.ToString("D"));
+
+    Check(cmd.ExecuteNonQuery() == 1,
+        "Reorder fixture configuration saved");
+}
+
+SetReportReorder(warehouseProduct.Id, 100000);
+SetReportReorder(reportWarehouse.Id, 60000);
+SetReportReorder(zeroProduct.Id, 5000);
+SetReportReorder(reportProtected.Id, 25000);
+SetReportReorder(reportLegacy.Id, 8000);
+SetReportReorder(availabilityLegacy.Id, 1000);
+SetReportReorder(shopProduct.Id, 19000);
+SetReportReorder(authorizedProduct.Id, 100000, active: false);
+SetReportReorder(restrictedShop.Id, 0);
+
+var nonTrackedReportProduct =
+    NewProduct("QA-REPORT-NONTRACKED");
+
+Check((await fastAdd.CreateAsync(
+    nonTrackedReportProduct,
+    Quantity.Zero,
+    actor)).IsSuccess,
+    "Non-stock report fixture created");
+
+SetReportReorder(
+    nonTrackedReportProduct.Id,
+    5000,
+    tracked: false);
+
+var reorderRequest = reportRequest with
+{
+    ReportKind = Salryn.Core.Services.Reports
+        .ProductionReportKinds.LowStockReorder
+};
+
+var reorderResult =
+    await reportService.BuildDatasetAsync(reorderRequest);
+
+Check(reorderResult.IsSuccess,
+    "Low Stock / Reorder dataset generated");
+
+var reorderDataset = reorderResult.Value;
+
+Check(reorderDataset.SafetyFlags.DatasetAvailable,
+    "Reorder dataset available");
+
+Check(!reorderDataset.SafetyFlags.UsesCanonicalM5Projection,
+    "Reorder report remains non-fiscal");
+
+Check(reorderDataset.Scope.DocumentKind ==
+    "INVENTORY_REORDER_SNAPSHOT",
+    "Reorder report identifies snapshot scope");
+
+Check(reorderDataset.Scope.RangeStart == snapshotTime &&
+      reorderDataset.Scope.RangeEnd == snapshotTime,
+    "Reorder report uses current snapshot time");
+
+Check(reorderDataset.ControlTotals.Count == 0,
+    "Reorder report avoids incompatible UOM totals");
+
+Check(reorderDataset.ContentSha256.Length == 64 &&
+      reorderDataset.DatasetSha256.Length == 64,
+    "Reorder report contains integrity hashes");
+
+IReadOnlyDictionary<string, string> ReorderRow(Guid id) =>
+    reorderDataset.Rows.Single(
+        row => row.Values["productId"] ==
+            id.ToString("D")).Values;
+
+void CheckReorder(
+    Guid id, string status, string shortfall)
+{
+    var row = ReorderRow(id);
+
+    Check(row["lowStockStatus"] == status,
+        "Reorder status = " + status);
+
+    Check(row["shortfallToReorderLevel"] == shortfall,
+        "Reorder shortfall = " + shortfall);
+}
+
+CheckReorder(
+    warehouseProduct.Id,
+    "AT_REORDER_LEVEL", "0");
+
+CheckReorder(
+    reportWarehouse.Id,
+    "LOW_STOCK", "10");
+
+CheckReorder(
+    zeroProduct.Id,
+    "OUT_OF_STOCK", "5");
+
+CheckReorder(
+    reportProtected.Id,
+    "AT_REORDER_LEVEL", "0");
+
+CheckReorder(
+    reportLegacy.Id,
+    "AT_REORDER_LEVEL", "0");
+
+CheckReorder(
+    availabilityLegacy.Id,
+    "RECONCILIATION_REQUIRED", "");
+
+var warehouseReorderRow = ReorderRow(reportWarehouse.Id);
+
+Check(warehouseReorderRow["shopQuantity"] == "0" &&
+      warehouseReorderRow["warehouseQuantity"] == "50" &&
+      warehouseReorderRow["sellableTotalQuantity"] == "50",
+    "Reorder report preserves location balances");
+
+Check(warehouseReorderRow["shopStockStatus"] ==
+    "OUT_OF_STOCK",
+    "Warehouse inventory does not imply available shop stock");
+
+Check(ReorderRow(reportProtected.Id)["nonSellableQuantity"] == "5",
+    "Reorder report excludes quarantine and damaged stock");
+
+Check(ReorderRow(availabilityLegacy.Id)["shopStockStatus"] ==
+    "UNKNOWN",
+    "Unreconciled stock does not produce false availability");
+
+foreach (var excluded in new[]
+{
+    shopProduct.Id,
+    authorizedProduct.Id,
+    restrictedShop.Id,
+    nonTrackedReportProduct.Id
+})
+{
+    Check(!reorderDataset.Rows.Any(
+        row => row.Values["productId"] ==
+            excluded.ToString("D")),
+        "Healthy, inactive, disabled or non-stock fixture excluded");
+}
+
+Check(reorderDataset.Rows.Select(
+    row => row.Values["productId"]).Distinct().Count()
+        == reorderDataset.Rows.Count,
+    "Each reorder product appears exactly once");
+
+var repeatedReorder =
+    await reportService.BuildDatasetAsync(reorderRequest);
+
+Check(repeatedReorder.IsSuccess &&
+      repeatedReorder.Value.ContentSha256 ==
+          reorderDataset.ContentSha256 &&
+      repeatedReorder.Value.DatasetSha256 ==
+          reorderDataset.DatasetSha256,
+    "Unchanged reorder snapshot produces deterministic hashes");
+
+CheckSaleStock(19000, 80000, 100000);
+
+Console.WriteLine("LOW STOCK REORDER DATASET VERIFIED");
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);

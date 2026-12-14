@@ -197,7 +197,9 @@ public static class LocalProductionReportEndpoints
     }
 
     private static PreCrystalReportDatasetService ComposeDatasetService(SqliteConnectionFactory connectionFactory) =>
-        new(new SqliteOfficialReportingProjectionService(connectionFactory));
+        new(
+            new SqliteOfficialReportingProjectionService(connectionFactory),
+            inventoryConnectionFactory: connectionFactory);
 
     private static NativePdfReportExportService ComposeNativePdfExportService() =>
         new(new NativePdfReportRenderer(), new NativePdfArtifactStore(NativePdfArtifactRootPolicy.CreateDefault()));
