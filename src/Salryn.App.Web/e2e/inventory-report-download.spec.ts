@@ -47,10 +47,31 @@ async function prepare(page: Page) {
         reportTitle: "Inventory on Hand",
         datasetSha256: HASH,
         summary: "Synthetic QA inventory preview.",
+        generatedAt: "2026-12-15T00:00:00Z",
+        scope: {
+          registrationScopeCode: "LOCAL_SINGLE_STORE",
+          rangeStart: "2026-12-15T00:00:00Z",
+          rangeEnd: "2026-12-15T00:00:00Z",
+        },
         safetyFlags: {
           datasetAvailable: true,
         },
-        rows: [],
+        rows: [{
+          rowType: "inventory-on-hand",
+          sortOrdinal: 1,
+          values: {
+            sku: "QA-001",
+            productName: "QA Inventory Product",
+            uom: "Piece",
+            shopQuantity: "20",
+            warehouseQuantity: "80",
+            otherSellableQuantity: "0",
+            nonSellableQuantity: "0",
+            recordedTotalQuantity: "100",
+            sellableTotalQuantity: "100",
+            reconciliationStatus: "RECONCILED",
+          },
+        }],
       },
     }),
   );
@@ -95,6 +116,19 @@ test("Inventory CSV download uses exact preview", async ({
   );
 
   await generate(page);
+
+  await expect(
+    page.getByRole("table", { name: "Inventory on Hand" })
+  ).toBeVisible();
+
+  const previewRow = page.getByRole("row")
+    .filter({ hasText: "QA Inventory Product" });
+
+  await expect(previewRow).toContainText("QA-001");
+  await expect(previewRow).toContainText("20");
+  await expect(previewRow).toContainText("80");
+  await expect(previewRow).toContainText("100");
+  await expect(previewRow).toContainText("Reconciled");
 
   const original = (await previewRequest).postDataJSON();
 
@@ -271,4 +305,107 @@ test("Mismatched dataset cannot be downloaded", async ({
   )).toBeVisible();
 
   expect(downloads).toBe(0);
+});
+
+test("Inventory filters reach preview and download requests", async ({
+  page,
+}) => {
+  await prepare(page);
+
+  await page.getByLabel("Product search")
+    .fill("QA-001");
+
+  await page.getByLabel("Stock location")
+    .selectOption("WAREHOUSE");
+
+  await page.getByLabel("Reconciliation status")
+    .selectOption("RECONCILED");
+
+  const pendingPreview = page.waitForRequest(request =>
+    request.url().endsWith("/api/production-reports/dataset")
+  );
+
+  await generate(page);
+
+  const preview = (await pendingPreview).postDataJSON();
+
+  expect(preview.productSearch).toBe("QA-001");
+  expect(preview.inventoryLocation).toBe("WAREHOUSE");
+  expect(preview.reconciliationStatus).toBe("RECONCILED");
+
+  await page.route(
+    "**/api/production-reports/export/csv",
+    async route => {
+      expect(route.request().postDataJSON()).toEqual({
+        ...preview,
+        previewDatasetSha256: HASH,
+      });
+
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "X-Salryn-Dataset-Sha256": HASH,
+        },
+        body: "sku,warehouseQuantity\nQA-001,80\n",
+      });
+    },
+  );
+
+  const pendingDownload = page.waitForEvent("download");
+
+  await page.getByRole("button", {
+    name: "Download CSV",
+  }).click();
+
+  expect(await (await pendingDownload).failure()).toBeNull();
+
+  await page.getByLabel("Stock location")
+    .selectOption("SHOP");
+
+  await expect(page.getByRole("button", {
+    name: "Download CSV",
+  })).toBeDisabled();
+
+  await expect(page.getByRole("button", {
+    name: "Download PDF",
+  })).toBeDisabled();
+});
+
+test("Clearing inventory filters invalidates preview", async ({
+  page,
+}) => {
+  await prepare(page);
+
+  await page.getByLabel("Product search")
+    .fill("QA-001");
+
+  await page.getByLabel("Stock location")
+    .selectOption("WAREHOUSE");
+
+  await generate(page);
+
+  await page.getByRole("button", {
+    name: "Clear filters",
+  }).click();
+
+  await expect(
+    page.getByLabel("Product search")
+  ).toHaveValue("");
+
+  await expect(
+    page.getByLabel("Stock location")
+  ).toHaveValue("");
+
+  await expect(
+    page.getByRole("button", { name: "Download PDF" })
+  ).toBeDisabled();
+
+  await page.getByRole("row")
+    .filter({ hasText: "Stock Movement" })
+    .click();
+
+  await expect(
+    page.getByLabel("Reconciliation status")
+  ).toHaveCount(0);
 });

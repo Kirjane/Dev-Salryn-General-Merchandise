@@ -359,7 +359,10 @@ public static class LocalProductionReportEndpoints
                 body.BirMachineProfileId,
                 body.RegistrationScopeCode,
                 body.DocumentKind,
-                body.TerminalId);
+                body.TerminalId,
+                ProductSearch: body.ProductSearch,
+                InventoryLocation: body.InventoryLocation,
+                ReconciliationStatus: body.ReconciliationStatus);
 
             if (!TryBuildDatasetRequest(datasetBody, httpContext, sessions, out ProductionReportDatasetRequest request, out _, out IResult? bad))
             {
@@ -498,7 +501,10 @@ public static class LocalProductionReportEndpoints
             string.IsNullOrWhiteSpace(body.RegistrationScopeCode) ? "LOCAL_SINGLE_STORE" : body.RegistrationScopeCode.Trim(),
             normalizedDocumentKind,
             session.UserId,
-            string.IsNullOrWhiteSpace(body.TerminalId) ? null : body.TerminalId.Trim());
+            string.IsNullOrWhiteSpace(body.TerminalId) ? null : body.TerminalId.Trim(),
+            body.ProductSearch,
+            body.InventoryLocation,
+            body.ReconciliationStatus);
         return true;
     }
 
@@ -642,7 +648,10 @@ public static class LocalProductionReportEndpoints
         string? RegistrationScopeCode,
         string? DocumentKind,
         string? TerminalId,
-        string? PreviewDatasetSha256 = null);
+        string? PreviewDatasetSha256 = null,
+        string? ProductSearch = null,
+        string? InventoryLocation = null,
+        string? ReconciliationStatus = null);
 
     public sealed record ProductionReportRenderApiRequest(
         string? ReportKind,
@@ -663,5 +672,8 @@ public static class LocalProductionReportEndpoints
         string? RegistrationScopeCode,
         string? DocumentKind,
         string? TerminalId,
-        string? RequestedOutputKind);
+        string? RequestedOutputKind,
+        string? ProductSearch = null,
+        string? InventoryLocation = null,
+        string? ReconciliationStatus = null);
 }

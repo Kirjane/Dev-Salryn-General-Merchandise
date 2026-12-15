@@ -81,22 +81,20 @@ public sealed partial class PreCrystalReportDatasetService
                 Seal(BuildUnavailableDataset(normalizedRequest, catalogItem)));
         }
 
-        if (catalogItem.Kind == ProductionReportKinds.InventoryOnHand)
+        if (InventoryReportCsvExporter.Supports(catalogItem.Kind))
         {
-            return BuildInventoryOnHand(
+            return BuildFilteredInventoryReport(
                 normalizedRequest, catalogItem, cancellationToken);
         }
 
-        if (catalogItem.Kind == ProductionReportKinds.StockMovement)
+        if (!string.IsNullOrWhiteSpace(request.ProductSearch) ||
+            !string.IsNullOrWhiteSpace(request.InventoryLocation) ||
+            !string.IsNullOrWhiteSpace(request.ReconciliationStatus))
         {
-            return BuildStockMovement(
-                normalizedRequest, catalogItem, cancellationToken);
-        }
-
-        if (catalogItem.Kind == ProductionReportKinds.LowStockReorder)
-        {
-            return BuildLowStockReorder(
-                normalizedRequest, catalogItem, cancellationToken);
+            return Result<ProductionReportDatasetEnvelope>.Fail(
+                Error.Validation(
+                    "Reports.UnsupportedInventoryFilter",
+                    "Inventory filters require an inventory report."));
         }
 
         OfficialReportingProjectionRequest projectionRequest = new(

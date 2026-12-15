@@ -22,6 +22,9 @@ export type ProductionReportDatasetRequest = {
   documentKind?: string;
   terminalId?: string;
   previewDatasetSha256?: string;
+  productSearch?: string;
+  inventoryLocation?: string;
+  reconciliationStatus?: string;
 };
 
 export type ProductionReportDatasetEnvelope = Record<string, unknown> & {

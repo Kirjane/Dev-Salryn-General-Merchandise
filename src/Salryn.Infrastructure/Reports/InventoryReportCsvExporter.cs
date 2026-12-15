@@ -34,7 +34,7 @@ public static class InventoryReportCsvExporter
     {
         "recordKind", "reportKind", "rowType",
         "generatedAtUtc", "rangeStartUtc",
-        "rangeEndUtc", "datasetSha256"
+        "rangeEndUtc", "datasetSha256", "filterDescription"
     };
 
     private static readonly HashSet<string> NumericColumns =
@@ -103,7 +103,10 @@ public static class InventoryReportCsvExporter
                 dataset.GeneratedAt.ToUniversalTime().ToString("O"),
                 dataset.Scope.RangeStart.ToUniversalTime().ToString("O"),
                 dataset.Scope.RangeEnd.ToUniversalTime().ToString("O"),
-                dataset.DatasetSha256
+                dataset.DatasetSha256,
+                dataset.SourceHashes.FirstOrDefault(
+                    hash => hash.SourceKind == "inventory-filtered-rows")
+                    ?.Description ?? ""
             };
 
         foreach (var row in dataset.Rows)

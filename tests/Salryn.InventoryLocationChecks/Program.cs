@@ -2286,6 +2286,247 @@ Check(previewStore.Find(
 
 Console.WriteLine("INVENTORY PREVIEW CONSISTENCY VERIFIED");
 
+
+// GM-02: Inventory report filter qualification.
+
+var filteredRequest = reportRequest with
+{
+    ProductSearch = "qa-report-warehouse",
+    InventoryLocation = "WAREHOUSE",
+    ReconciliationStatus = "RECONCILED"
+};
+
+var filteredResult =
+    await reportService.BuildDatasetAsync(filteredRequest);
+
+Check(filteredResult.IsSuccess,
+    "Combined inventory filters accepted");
+
+var filteredDataset = filteredResult.Value;
+
+Check(filteredDataset.Rows.Count == 1,
+    "Combined filters return exactly one product");
+
+var filteredRow = filteredDataset.Rows.Single().Values;
+
+Check(filteredRow["productId"] ==
+    reportWarehouse.Id.ToString("D"),
+    "Product search returns matching persisted product");
+
+Check(filteredRow["shopQuantity"] == "0" &&
+      filteredRow["warehouseQuantity"] == "50" &&
+      filteredRow["sellableTotalQuantity"] == "50",
+    "Filtering preserves actual inventory quantities");
+
+Check(filteredDataset.SourceHashes.Any(
+    hash => hash.SourceKind == "inventory-filtered-rows"),
+    "Filtered dataset retains filter integrity evidence");
+
+var shopFiltered = await reportService.BuildDatasetAsync(
+    reportRequest with { InventoryLocation = "SHOP" });
+
+Check(shopFiltered.IsSuccess &&
+      shopFiltered.Value.Rows.Count > 0,
+    "Shop inventory filter succeeds");
+
+Check(shopFiltered.Value.Rows.All(r =>
+    decimal.TryParse(
+        r.Values["shopQuantity"],
+        System.Globalization.CultureInfo.InvariantCulture,
+        out decimal quantity) && quantity > 0),
+    "Shop filter includes positive known stock only");
+
+Check(!shopFiltered.Value.Rows.Any(r =>
+    r.Values["productId"] == reportWarehouse.Id.ToString("D")),
+    "Warehouse-only stock excluded from shop filter");
+
+var reconciliationFiltered =
+    await reportService.BuildDatasetAsync(
+        reportRequest with
+        {
+            ReconciliationStatus = "RECONCILIATION_REQUIRED"
+        });
+
+Check(reconciliationFiltered.IsSuccess &&
+      reconciliationFiltered.Value.Rows.Count > 0,
+    "Unreconciled inventory filter succeeds");
+
+Check(reconciliationFiltered.Value.Rows.All(r =>
+    r.Values["reconciliationStatus"] ==
+        "RECONCILIATION_REQUIRED"),
+    "Reconciliation filter excludes unrelated statuses");
+
+Check(reconciliationFiltered.Value.Rows.Any(r =>
+    r.Values["productId"] == saleProduct.Id.ToString("D") &&
+    r.Values["shopQuantity"] == ""),
+    "Unreconciled inventory remains unknown, not zero");
+
+var legacyFiltered =
+    await reportService.BuildDatasetAsync(
+        reportRequest with
+        {
+            ReconciliationStatus = "LEGACY_SHOP_POLICY"
+        });
+
+Check(legacyFiltered.IsSuccess &&
+      legacyFiltered.Value.Rows.Any(r =>
+        r.Values["productId"] == reportLegacy.Id.ToString("D")),
+    "Legacy inventory allocation can be filtered");
+
+var warehouseMovements =
+    await reportService.BuildDatasetAsync(
+        movementRequest with
+        {
+            InventoryLocation = "WAREHOUSE"
+        });
+
+Check(warehouseMovements.IsSuccess,
+    "Warehouse movement filter succeeds");
+
+Check(warehouseMovements.Value.Rows.Any(r =>
+    r.Values["eventId"] == transferId.ToString("D") &&
+    r.Values["consolidatedQuantityChange"] == "0"),
+    "Warehouse movement filter retains balanced transfers");
+
+Check(warehouseMovements.Value.Rows.All(r =>
+    new[]
+    {
+        "locationCode",
+        "sourceLocationCode",
+        "destinationLocationCode"
+    }.Any(key => r.Values[key] == "WAREHOUSE")),
+    "Movement location filter excludes unrelated events");
+
+var filteredReorder =
+    await reportService.BuildDatasetAsync(
+        reorderRequest with
+        {
+            ProductSearch = "QA-REPORT-WAREHOUSE",
+            InventoryLocation = "WAREHOUSE"
+        });
+
+Check(filteredReorder.IsSuccess &&
+      filteredReorder.Value.Rows.Count == 1,
+    "Combined reorder filters succeed");
+
+Check(filteredReorder.Value.Rows.Single()
+    .Values["shortfallToReorderLevel"] == "10",
+    "Location filter preserves consolidated reorder shortfall");
+
+var emptyFiltered =
+    await reportService.BuildDatasetAsync(
+        reportRequest with
+        {
+            ProductSearch = "QA-NONEXISTENT-FILTER-999"
+        });
+
+Check(emptyFiltered.IsSuccess &&
+      emptyFiltered.Value.Rows.Count == 0,
+    "No matching products yields valid empty dataset");
+
+var filteredCsv = ParseInventoryCsv(
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(filteredDataset));
+
+Check(filteredCsv.Count == 1 &&
+      filteredCsv[0]["productId"] ==
+        reportWarehouse.Id.ToString("D"),
+    "Filtered CSV contains matching product only");
+
+Check(filteredCsv[0]["datasetSha256"] ==
+      filteredDataset.DatasetSha256,
+    "Filtered CSV preserves dataset identity");
+
+Check(filteredCsv[0]["filterDescription"]
+    .Contains("Location: WAREHOUSE"),
+    "CSV includes applied filter metadata");
+
+var repeatedFiltered =
+    await reportService.BuildDatasetAsync(filteredRequest);
+
+Check(repeatedFiltered.IsSuccess &&
+      repeatedFiltered.Value.DatasetSha256 ==
+          filteredDataset.DatasetSha256,
+    "Unchanged filtered report produces deterministic hash");
+
+previewStore.Remember(
+    "qa-filter-session", filteredRequest, filteredDataset);
+
+Check(previewStore.Find(
+    "qa-filter-session",
+    filteredDataset.DatasetSha256,
+    filteredRequest) is not null,
+    "Filtered preview is recoverable");
+
+Check(previewStore.Find(
+    "qa-filter-session",
+    filteredDataset.DatasetSha256,
+    filteredRequest with { InventoryLocation = "SHOP" }) is null,
+    "Changed location cannot reuse previous preview");
+
+Check(previewStore.Find(
+    "qa-filter-session",
+    filteredDataset.DatasetSha256,
+    filteredRequest with { ProductSearch = "Different product" }) is null,
+    "Changed search cannot reuse previous preview");
+
+foreach (var invalidRequest in new[]
+{
+    reportRequest with { InventoryLocation = "INVALID" },
+    reportRequest with { ReconciliationStatus = "INVALID" },
+    reportRequest with { ProductSearch = new string('x', 101) },
+    movementRequest with { ReconciliationStatus = "RECONCILED" }
+})
+{
+    var invalid =
+        await reportService.BuildDatasetAsync(invalidRequest);
+
+    Check(invalid.IsFailure &&
+          invalid.ErrorDetail.Code ==
+              "Reports.InvalidInventoryFilter",
+        "Unsupported inventory filter rejected");
+}
+
+Check(FastBucket(reportWarehouse.Id, warehouse) == 50000 &&
+      FastBucket(reportWarehouse.Id, shop) == 0,
+    "Report filters do not mutate inventory");
+
+
+// GM-02: Filtered PDF artifact qualification.
+
+if (!string.IsNullOrWhiteSpace(pdfOutput))
+{
+    byte[] filteredPdf =
+        Salryn.Infrastructure.Reports.NativePdf
+            .NativePdfDocumentBuilder.BuildPdfBytes(filteredDataset);
+
+    Check(filteredPdf.Length > 1024,
+        "Filtered PDF contains rendered content");
+
+    Check(System.Text.Encoding.ASCII
+        .GetString(filteredPdf, 0, 5) == "%PDF-",
+        "Filtered PDF signature verified");
+
+    Check(System.Text.Encoding.ASCII
+        .GetString(filteredPdf).Contains("%%EOF"),
+        "Filtered PDF trailer verified");
+
+    string filteredPdfPath = Path.Combine(
+        pdfOutput,
+        "inventory-filtered.pdf");
+
+    File.WriteAllBytes(filteredPdfPath, filteredPdf);
+
+    Console.WriteLine("FILTERED PDF ARTIFACT: " + filteredPdfPath);
+    Console.WriteLine(
+        "FILTERED PDF DATASET SHA256: " +
+        filteredDataset.DatasetSha256);
+
+    Console.WriteLine("FILTERED PDF BYTES VERIFIED");
+}
+
+Console.WriteLine("INVENTORY REPORT FILTERS VERIFIED");
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);
 
