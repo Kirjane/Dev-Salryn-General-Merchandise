@@ -2183,6 +2183,109 @@ else
         "Inventory PDF artifact proof NOT_RUN: GM_PDF_OUTPUT absent.");
 }
 
+
+// GM-02: Inventory preview and export consistency.
+
+var previewClock = DateTimeOffset.UtcNow;
+
+var previewStore =
+    new Salryn.Api.Local.InventoryReportPreviewStore(
+        clock: () => previewClock,
+        capacity: 2);
+
+previewStore.Remember(
+    "qa-session-a", reportRequest, snapshot);
+
+var cachedPreview = previewStore.Find(
+    "qa-session-a", snapshot.DatasetSha256, reportRequest);
+
+Check(cachedPreview is not null,
+    "Exact preview recovered");
+
+Check(cachedPreview?.DatasetSha256 == snapshot.DatasetSha256,
+    "Preview dataset identity preserved");
+
+Check(previewStore.Find(
+    "qa-session-b",
+    snapshot.DatasetSha256,
+    reportRequest) is null,
+    "Preview isolated between sessions");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    snapshot.DatasetSha256,
+    reportRequest with { ActorUserId = Guid.NewGuid() }) is null,
+    "Changed operator scope rejected");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    snapshot.DatasetSha256,
+    reportRequest with {
+        RangeStart = reportRequest.RangeStart.AddHours(-1)
+    }) is null,
+    "Changed date scope rejected");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    snapshot.DatasetSha256,
+    reorderRequest) is null,
+    "Changed report kind rejected");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    new string('0', 64),
+    reportRequest) is null,
+    "Unknown preview hash rejected");
+
+Check(
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(cachedPreview!)
+        .SequenceEqual(
+            Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+                .Export(snapshot)),
+    "Cached preview exports identical CSV bytes");
+
+previewClock = previewClock.AddMinutes(10);
+
+Check(previewStore.Find(
+    "qa-session-a",
+    snapshot.DatasetSha256,
+    reportRequest) is null,
+    "Expired preview rejected");
+
+previewStore.Remember(
+    "qa-session-a", reportRequest, snapshot);
+
+previewClock = previewClock.AddSeconds(1);
+
+previewStore.Remember(
+    "qa-session-a", movementRequest, movementDataset);
+
+previewClock = previewClock.AddSeconds(1);
+
+previewStore.Remember(
+    "qa-session-a", reorderRequest, reorderDataset);
+
+Check(previewStore.Find(
+    "qa-session-a",
+    snapshot.DatasetSha256,
+    reportRequest) is null,
+    "Oldest preview evicted at capacity");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    movementDataset.DatasetSha256,
+    movementRequest) is not null,
+    "Recent movement preview retained");
+
+Check(previewStore.Find(
+    "qa-session-a",
+    reorderDataset.DatasetSha256,
+    reorderRequest) is not null,
+    "Recent reorder preview retained");
+
+Console.WriteLine("INVENTORY PREVIEW CONSISTENCY VERIFIED");
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);
 

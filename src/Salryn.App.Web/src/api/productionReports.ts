@@ -21,6 +21,7 @@ export type ProductionReportDatasetRequest = {
   registrationScopeCode?: string;
   documentKind?: string;
   terminalId?: string;
+  previewDatasetSha256?: string;
 };
 
 export type ProductionReportDatasetEnvelope = Record<string, unknown> & {
@@ -101,4 +102,72 @@ export async function exportProductionReportNativePdf(
     body: JSON.stringify(body),
   });
   return readJson<ProductionReportArtifactExportResult>(response);
+}
+
+
+export async function downloadInventoryReport(
+  body: ProductionReportDatasetRequest,
+  format: "csv" | "pdf",
+): Promise<void> {
+  if (!body.previewDatasetSha256 ||
+      !/^[a-f0-9]{64}$/i.test(body.previewDatasetSha256)) {
+    throw new Error("Generate a report preview first.");
+  }
+
+  const response = await fetch(
+    `/api/production-reports/export/${format}`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!response.ok) {
+    await readJson<never>(response);
+    throw new Error("Report download failed.");
+  }
+
+  const actualHash =
+    response.headers.get("X-Salryn-Dataset-Sha256");
+
+  if (actualHash !== body.previewDatasetSha256) {
+    throw new Error(
+      "Report does not match the selected preview. Generate a new preview.",
+    );
+  }
+
+  const expectedType =
+    format === "pdf" ? "application/pdf" : "text/csv";
+
+  const contentType =
+    response.headers.get("Content-Type") ?? "";
+
+  if (contentType.split(";")[0].trim() !== expectedType) {
+    throw new Error("Unexpected report file format.");
+  }
+
+  const blob = await response.blob();
+
+  if (blob.size === 0) {
+    throw new Error("The report file is empty.");
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = `${body.reportKind}.${format}`;
+
+  try {
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(
+      () => URL.revokeObjectURL(objectUrl),
+      30000,
+    );
+  }
 }

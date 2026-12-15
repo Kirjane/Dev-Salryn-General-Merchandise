@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Database, FileCheck2, FileText, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   exportProductionReportNativePdf,
+  downloadInventoryReport,
   fetchProductionReportCatalog,
   fetchProductionReportRendererStatus,
   generateProductionReportDataset,
@@ -160,6 +161,7 @@ export function ProductionReportsPage() {
   const [rangeEnd, setRangeEnd] = useState(initial.end);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dataset, setDataset] = useState<ProductionReportDatasetEnvelope | null>(null);
@@ -174,16 +176,33 @@ export function ProductionReportsPage() {
   const exportManifest = useMemo(() => readManifest(exportResult), [exportResult]);
   const metadataRows = useMemo(() => buildMetadataRows(exportManifest), [exportManifest]);
 
+  const inventoryReport = [
+    "inventory-on-hand",
+    "stock-movement",
+    "low-stock-reorder",
+  ].includes(selectedKind);
+
   const body: ProductionReportDatasetRequest = {
     reportKind: selectedKind,
     rangeStart,
     rangeEnd,
     registrationScopeCode: "LOCAL_SINGLE_STORE",
     documentKind: "OFFICIAL_INVOICE",
-    terminalId: "HOST-UI",
+    terminalId: inventoryReport ? undefined : "HOST-UI",
   };
 
+  const requestKey = JSON.stringify(body);
+
+  const previewReady =
+    inventoryReport &&
+    dataset !== null &&
+    dataset.reportKind === selectedKind &&
+    previewKey === requestKey &&
+    Boolean(dataset.datasetSha256);
+
   async function generateDataset() {
+    setDataset(null);
+    setPreviewKey(null);
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -191,11 +210,40 @@ export function ProductionReportsPage() {
     try {
       const result = await generateProductionReportDataset(body);
       setDataset(result);
+      setPreviewKey(requestKey);
       setMessage(`${result.reportTitle}: ${result.summary}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function downloadPreview(format: "csv" | "pdf") {
+    if (!previewReady || !dataset || busy || exporting) return;
+
+    setExporting(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      await downloadInventoryReport(
+        {
+          ...body,
+          previewDatasetSha256: dataset.datasetSha256,
+        },
+        format,
+      );
+
+      setMessage(
+        format === "pdf"
+          ? "PDF download requested. Open the downloaded PDF to print."
+          : "CSV download requested.",
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -337,7 +385,9 @@ export function ProductionReportsPage() {
               getRowKey={(item) => item.kind}
               selectedRowKey={selectedKind}
               onRowClick={(item) => {
+                if (busy || exporting) return;
                 setSelectedKind(item.kind);
+                setPreviewKey(null);
                 setDataset(null);
                 setExportResult(null);
                 setMessage(null);
@@ -367,13 +417,13 @@ export function ProductionReportsPage() {
             )}
 
             <div className="grid gap-3">
-              <TextInput value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} placeholder="Range start ISO" />
-              <TextInput value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} placeholder="Range end ISO" />
+              <TextInput disabled={busy || exporting} value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} placeholder="Range start ISO" />
+              <TextInput disabled={busy || exporting} value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} placeholder="Range end ISO" />
             </div>
 
             <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
               <p className="font-semibold text-slate-700">Fixed safe request fields</p>
-              <p className="mt-1">Registration scope: LOCAL_SINGLE_STORE · Document kind: OFFICIAL_INVOICE · Terminal: HOST-UI</p>
+              <p className="mt-1">Registration scope: LOCAL_SINGLE_STORE · Document kind: {inventoryReport ? "Operational inventory" : "OFFICIAL_INVOICE"} · Terminal: {inventoryReport ? "Not applicable" : "HOST-UI"}</p>
               <p className="mt-1">Output kind: PDF. No caller-controlled output path or filename field is sent.</p>
             </div>
 
@@ -383,9 +433,34 @@ export function ProductionReportsPage() {
               </Button>
               <Button disabled={!selectedCanRun} variant="success" onClick={() => void exportNativePdf()}>
                 <FileCheck2 aria-hidden="true" size={16} />
-                Export native PDF artifact
+                {inventoryReport ? "Export fresh PDF artifact" : "Export native PDF artifact"}
               </Button>
             </div>
+
+            {inventoryReport ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={!previewReady || busy || exporting}
+                  onClick={() => void downloadPreview("csv")}
+                >
+                  Download CSV
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!previewReady || busy || exporting}
+                  onClick={() => void downloadPreview("pdf")}
+                >
+                  Download PDF
+                </Button>
+                {!previewReady ? (
+                  <p className="text-xs">
+                    Generate a preview for the current report and date range
+                    before downloading.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {busy || exporting ? <LoadingState label={exporting ? "Exporting native PDF artifact…" : "Generating dataset…"} /> : null}
             {message ? <Alert tone="success">{message}</Alert> : null}
