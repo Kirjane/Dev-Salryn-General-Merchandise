@@ -147,6 +147,64 @@ public static class LocalProductionReportEndpoints
             return ToJson(result);
         });
 
+        app.MapPost("/api/production-reports/export/csv", async (
+            ProductionReportDatasetApiRequest body,
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryBuildDatasetRequest(
+                body, httpContext, sessions,
+                out ProductionReportDatasetRequest request,
+                out ProductionReportCatalogItem catalogItem,
+                out IResult? bad))
+            {
+                return bad!;
+            }
+
+            if (!InventoryReportCsvExporter.Supports(catalogItem.Kind))
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.UnsupportedCsvKind",
+                        message = "CSV is available for inventory reports."
+                    },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await ComposeDatasetService(connectionFactory)
+                .BuildDatasetAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (result.IsFailure)
+            {
+                return ToJson(result);
+            }
+
+            if (!result.Value.SafetyFlags.DatasetAvailable)
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.DatasetUnavailable",
+                        message = "Report dataset is unavailable."
+                    },
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            byte[] bytes =
+                InventoryReportCsvExporter.Export(result.Value);
+
+            string filename =
+                $"{catalogItem.Kind}-{result.Value.GeneratedAt:yyyyMMdd-HHmmss}.csv";
+
+            return Results.File(
+                bytes,
+                "text/csv; charset=utf-8",
+                filename);
+        });
+
         app.MapPost("/api/production-reports/export", async (
             ProductionReportExportApiRequest body,
             HttpContext httpContext,

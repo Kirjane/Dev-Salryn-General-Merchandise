@@ -1875,5 +1875,344 @@ CheckSaleStock(19000, 80000, 100000);
 
 Console.WriteLine("LOW STOCK REORDER DATASET VERIFIED");
 
+
+// GM-02: Inventory CSV export qualification.
+
+List<Dictionary<string, string>> ParseInventoryCsv(byte[] bytes)
+{
+    using var stream = new MemoryStream(bytes);
+
+    using var parser =
+        new Microsoft.VisualBasic.FileIO.TextFieldParser(stream);
+
+    parser.SetDelimiters(",");
+    parser.HasFieldsEnclosedInQuotes = true;
+    parser.TrimWhiteSpace = false;
+
+    string[] headers = parser.ReadFields()
+        ?? throw new Exception("CSV header missing.");
+
+    var records = new List<Dictionary<string, string>>();
+
+    while (!parser.EndOfData)
+    {
+        string[] fields = parser.ReadFields()
+            ?? throw new Exception("CSV row missing.");
+
+        if (fields.Length != headers.Length)
+            throw new Exception("CSV column count mismatch.");
+
+        records.Add(headers.Zip(fields)
+            .ToDictionary(x => x.First, x => x.Second));
+    }
+
+    return records;
+}
+
+List<Dictionary<string, string>> VerifyInventoryCsv(
+    Salryn.Core.Services.Reports
+        .ProductionReportDatasetEnvelope dataset)
+{
+    byte[] bytes =
+        Salryn.Infrastructure.Reports
+            .InventoryReportCsvExporter.Export(dataset);
+
+    Check(bytes.Take(3).SequenceEqual(
+        new byte[] { 0xEF, 0xBB, 0xBF }),
+        dataset.ReportKind + ": UTF-8 BOM preserved");
+
+    var records = ParseInventoryCsv(bytes);
+
+    Check(records.Count == dataset.Rows.Count,
+        dataset.ReportKind + ": exported row count reconciles");
+
+    Check(records.All(r =>
+        r["datasetSha256"] == dataset.DatasetSha256),
+        dataset.ReportKind + ": source dataset hash preserved");
+
+    Check(records.All(r =>
+        r["reportKind"] == dataset.ReportKind),
+        dataset.ReportKind + ": report identity preserved");
+
+    Check(records.All(r =>
+        r["rangeStartUtc"] ==
+            dataset.Scope.RangeStart
+                .ToUniversalTime().ToString("O") &&
+        r["rangeEndUtc"] ==
+            dataset.Scope.RangeEnd
+                .ToUniversalTime().ToString("O")),
+        dataset.ReportKind + ": report date scope preserved");
+
+    Check(records.Zip(dataset.Rows).All(pair =>
+        pair.First["rowType"] == pair.Second.RowType &&
+        pair.Second.Values.All(value =>
+            pair.First.TryGetValue(value.Key, out var actual) &&
+            actual == value.Value)),
+        dataset.ReportKind + ": every exported field reconciles");
+
+    Check(bytes.SequenceEqual(
+        Salryn.Infrastructure.Reports
+            .InventoryReportCsvExporter.Export(dataset)),
+        dataset.ReportKind + ": deterministic CSV bytes");
+
+    return records;
+}
+
+var inventoryCsv = VerifyInventoryCsv(snapshot);
+var movementCsv = VerifyInventoryCsv(movementDataset);
+var reorderCsv = VerifyInventoryCsv(reorderDataset);
+
+var csvWarehouse = inventoryCsv.Single(
+    row => row["productId"] ==
+        reportWarehouse.Id.ToString("D"));
+
+Check(csvWarehouse["shopQuantity"] == "0" &&
+      csvWarehouse["warehouseQuantity"] == "50" &&
+      csvWarehouse["sellableTotalQuantity"] == "50",
+    "CSV warehouse-only stock reconciles");
+
+var csvTransfer = movementCsv.Single(
+    row => row["eventId"] == transferId.ToString("D"));
+
+Check(csvTransfer["quantity"] == "20" &&
+      csvTransfer["consolidatedQuantityChange"] == "0",
+    "CSV transfer preserves consolidated conservation");
+
+var csvSale = movementCsv.Single(
+    row => row["referenceId"] ==
+        completed.Id.ToString("D") &&
+        row["movementType"] == "Sale");
+
+Check(csvSale["consolidatedQuantityChange"] == "-5",
+    "CSV negative stock movement remains numeric");
+
+var csvVoid = movementCsv.Single(
+    row => row["referenceId"] ==
+        completed.Id.ToString("D") &&
+        row["movementType"] == "VoidSale");
+
+Check(csvVoid["consolidatedQuantityChange"] == "5",
+    "CSV positive void restoration preserved");
+
+var csvReorder = reorderCsv.Single(
+    row => row["productId"] ==
+        reportWarehouse.Id.ToString("D"));
+
+Check(csvReorder["shortfallToReorderLevel"] == "10",
+    "CSV reorder shortfall reconciles");
+
+var csvUnknown = reorderCsv.Single(
+    row => row["productId"] ==
+        availabilityLegacy.Id.ToString("D"));
+
+Check(csvUnknown["shopQuantity"] == "" &&
+      csvUnknown["sellableTotalQuantity"] == "" &&
+      csvUnknown["shortfallToReorderLevel"] == "",
+    "CSV unknown quantities remain blank rather than zero");
+
+// Actual empty dataset from a future transaction range.
+
+var emptyMovementResult =
+    await reportService.BuildDatasetAsync(
+        movementRequest with
+        {
+            RangeStart = snapshotTime.AddDays(10),
+            RangeEnd = snapshotTime.AddDays(11)
+        });
+
+Check(emptyMovementResult.IsSuccess &&
+      emptyMovementResult.Value.Rows.Count == 0,
+    "Empty movement dataset generated");
+
+var emptyCsv = ParseInventoryCsv(
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(emptyMovementResult.Value));
+
+Check(emptyCsv.Count == 1 &&
+      emptyCsv[0]["recordKind"] == "EMPTY",
+    "Empty export explicitly identified");
+
+Check(emptyCsv[0]["datasetSha256"] ==
+    emptyMovementResult.Value.DatasetSha256,
+    "Empty export retains dataset identity");
+
+// Isolated serialization fixtures only.
+// These do not constitute persisted report evidence.
+
+var csvFixtureValues = snapshot.Rows[0].Values
+    .ToDictionary(x => x.Key, x => x.Value);
+
+csvFixtureValues["productName"] =
+    "QA Product, \"quoted\"\nSecond line";
+
+csvFixtureValues["sku"] = "=1+1";
+
+var csvFixture = snapshot with
+{
+    Rows = new[]
+    {
+        snapshot.Rows[0] with
+        {
+            Values = csvFixtureValues
+        }
+    }
+};
+
+var escapedCsv = ParseInventoryCsv(
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(csvFixture));
+
+Check(escapedCsv[0]["productName"] ==
+    csvFixtureValues["productName"],
+    "CSV commas, quotes and line breaks round-trip");
+
+Check(escapedCsv[0]["sku"] == "'=1+1",
+    "Spreadsheet formula-like text exported as text");
+
+bool unsupportedRejected = false;
+
+try
+{
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(snapshot with
+        {
+            ReportKind = "qa-unsupported-report"
+        });
+}
+catch (ArgumentException)
+{
+    unsupportedRejected = true;
+}
+
+Check(unsupportedRejected,
+    "Unsupported CSV report kind rejected");
+
+bool unavailableRejected = false;
+
+try
+{
+    Salryn.Infrastructure.Reports.InventoryReportCsvExporter
+        .Export(snapshot with
+        {
+            SafetyFlags = snapshot.SafetyFlags with
+            {
+                DatasetAvailable = false
+            }
+        });
+}
+catch (ArgumentException)
+{
+    unavailableRejected = true;
+}
+
+Check(unavailableRejected,
+    "Unavailable dataset cannot be exported");
+
+CheckSaleStock(19000, 80000, 100000);
+
+Console.WriteLine("INVENTORY CSV EXPORT RECONCILIATION VERIFIED");
+
+
+// GM-02: Native inventory PDF artifact proof.
+
+var pdfOutput =
+    Environment.GetEnvironmentVariable("GM_PDF_OUTPUT");
+
+if (!string.IsNullOrWhiteSpace(pdfOutput))
+{
+    if (OperatingSystem.IsLinux())
+    {
+        PdfSharp.Fonts.GlobalFontSettings.FontResolver =
+            new InventoryQaFontResolver();
+
+        Console.WriteLine(
+            "QA ONLY: Linux font resolver enabled.");
+    }
+
+    foreach (var dataset in new[]
+    {
+        snapshot,
+        movementDataset,
+        reorderDataset,
+        emptyMovementResult.Value
+    })
+    {
+        byte[] pdfBytes =
+            Salryn.Infrastructure.Reports.NativePdf
+                .NativePdfDocumentBuilder.BuildPdfBytes(dataset);
+
+        Check(pdfBytes.Length > 1024,
+            dataset.ReportKind + ": actual PDF bytes generated");
+
+        Check(System.Text.Encoding.ASCII
+            .GetString(pdfBytes, 0, 5) == "%PDF-",
+            dataset.ReportKind + ": valid PDF signature");
+
+        Check(System.Text.Encoding.ASCII
+            .GetString(pdfBytes).Contains("%%EOF"),
+            dataset.ReportKind + ": PDF trailer present");
+
+        string suffix =
+            dataset.Rows.Count == 0 ? "-empty" : "";
+
+        string filename = Path.Combine(
+            pdfOutput,
+            dataset.ReportKind + suffix + ".pdf");
+
+        File.WriteAllBytes(filename, pdfBytes);
+
+        Check(File.ReadAllBytes(filename)
+            .SequenceEqual(pdfBytes),
+            dataset.ReportKind + ": persisted PDF bytes verified");
+
+        string hash = Convert.ToHexString(
+            System.Security.Cryptography.SHA256
+                .HashData(pdfBytes)).ToLowerInvariant();
+
+        Console.WriteLine("PDF ARTIFACT: " + filename);
+        Console.WriteLine("PDF SHA256: " + hash);
+        Console.WriteLine(
+            "SOURCE DATASET SHA256: " + dataset.DatasetSha256);
+    }
+
+    Console.WriteLine("INVENTORY PDF ARTIFACTS GENERATED");
+}
+else
+{
+    Console.WriteLine(
+        "Inventory PDF artifact proof NOT_RUN: GM_PDF_OUTPUT absent.");
+}
+
 Console.WriteLine($"ALL {checks} INVENTORY LOCATION CHECKS PASSED");
 Console.WriteLine("Disposable database: " + root);
+
+
+// Test-only font resolver. Not installed into production.
+
+sealed class InventoryQaFontResolver :
+    PdfSharp.Fonts.IFontResolver
+{
+    public PdfSharp.Fonts.FontResolverInfo ResolveTypeface(
+        string familyName, bool isBold, bool isItalic)
+    {
+        string face = isBold && isItalic
+            ? "BOLDITALIC"
+            : isBold
+                ? "BOLD"
+                : isItalic
+                    ? "ITALIC"
+                    : "REGULAR";
+
+        return new PdfSharp.Fonts.FontResolverInfo(face);
+    }
+
+    public byte[] GetFont(string faceName)
+    {
+        string path = Environment.GetEnvironmentVariable(
+            "GM_PDF_" + faceName)
+            ?? throw new InvalidOperationException(
+                "Missing QA font: " + faceName);
+
+        return File.ReadAllBytes(path);
+    }
+}
