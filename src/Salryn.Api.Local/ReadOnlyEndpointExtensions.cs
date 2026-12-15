@@ -180,6 +180,7 @@ internal static class ReadOnlyEndpointExtensions
             DateTimeOffset? to,
             string? status,
             string? receiptNo,
+            string? paymentMethod,
             int page = 1,
             int pageSize = 25,
             CancellationToken cancellationToken = default) =>
@@ -193,7 +194,7 @@ internal static class ReadOnlyEndpointExtensions
             }
 
             Result<Contracts.PagedApiResponse<Contracts.SaleHistoryItemResponse>> result =
-                await reads.SearchSalesAsync(from, to, status, receiptNo, page, pageSize, cancellationToken)
+                await reads.SearchSalesAsync(from, to, status, receiptNo, page, pageSize, cancellationToken, paymentMethod)
                     .ConfigureAwait(false);
 
             return result.IsSuccess ? Results.Ok(result.Value) : ApiAuthExtensions.ToErrorResult(result);

@@ -2,6 +2,7 @@ using Salryn.Api.Local.Auth;
 using Salryn.Api.Local.Contracts;
 using Salryn.Api.Local.Services;
 using Salryn.Core.Common;
+using Salryn.Composition.Local;
 
 namespace Salryn.Api.Local;
 
@@ -9,6 +10,58 @@ internal static class LocalFastAddProductEndpoints
 {
     public static WebApplication MapLocalFastAddProductEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/products/fast-add/locations", (
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            SalrynLocalComposition composition) =>
+        {
+            if (RequireFastAddPermissions(
+                    httpContext, sessions) is IResult unauthorized)
+                return unauthorized;
+
+            bool allowOtherLocations =
+                LocalApiPermissionGuards.RequirePermission(
+                    httpContext, sessions,
+                    LocalApiPermissions.InventoryAdjust) is null &&
+                LocalApiPermissionGuards.RequirePermission(
+                    httpContext, sessions,
+                    LocalApiPermissions.InventoryView) is null;
+
+            using var connection =
+                composition.ConnectionFactory.CreateConnection();
+
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+
+            command.CommandText = """
+                SELECT id, code, name, location_type
+                FROM inventory_locations
+                WHERE is_active = 1
+                  AND location_type = 'SellableStorage'
+                  AND ($allowOther = 1 OR code = 'MAIN-STORE')
+                ORDER BY code;
+                """;
+
+            command.Parameters.AddWithValue(
+                "$allowOther", allowOtherLocations ? 1 : 0);
+
+            var locations = new List<InventoryLocationResponse>();
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                locations.Add(new InventoryLocationResponse(
+                    Guid.Parse(reader.GetString(0)),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3)));
+            }
+
+            return Results.Ok(locations);
+        });
+
         app.MapPost("/api/products/fast-add", async (
             FastAddProductRequest request,
             HttpContext httpContext,

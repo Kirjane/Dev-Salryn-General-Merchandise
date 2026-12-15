@@ -12,7 +12,11 @@ public sealed record SaleHistoryItemReadModel(
     Money AmountPaid,
     Money Change,
     SaleStatus Status,
-    string? VoidReason);
+    string? VoidReason)
+{
+    public Money CreditOriginated { get; init; } = Money.Zero;
+    public IReadOnlyList<PaymentReadModel> Payments { get; init; } = Array.Empty<PaymentReadModel>();
+}
 
 public sealed record SaleDetailReadModel(
     Guid Id,
@@ -56,4 +60,5 @@ public sealed record SaleHistoryFilter(
     Guid? CashierUserId,
     SaleStatus? Status,
     string? ReceiptNo,
-    PageRequest Page);
+    PageRequest Page,
+    PaymentMethod? PaymentMethod = null);

@@ -1,8 +1,13 @@
 import { useMemo, useState } from "react";
+import {
+  InventoryReportPreview,
+  validateInventoryPreview,
+} from "../components/reports/InventoryReportPreview";
 import { useQuery } from "@tanstack/react-query";
 import { Database, FileCheck2, FileText, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   exportProductionReportNativePdf,
+  downloadInventoryReport,
   fetchProductionReportCatalog,
   fetchProductionReportRendererStatus,
   generateProductionReportDataset,
@@ -160,6 +165,10 @@ export function ProductionReportsPage() {
   const [rangeEnd, setRangeEnd] = useState(initial.end);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [inventoryLocation, setInventoryLocation] = useState("");
+  const [reconciliationStatus, setReconciliationStatus] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dataset, setDataset] = useState<ProductionReportDatasetEnvelope | null>(null);
@@ -174,28 +183,96 @@ export function ProductionReportsPage() {
   const exportManifest = useMemo(() => readManifest(exportResult), [exportResult]);
   const metadataRows = useMemo(() => buildMetadataRows(exportManifest), [exportManifest]);
 
+  const inventoryReport = [
+    "inventory-on-hand",
+    "stock-movement",
+    "low-stock-reorder",
+  ].includes(selectedKind);
+
   const body: ProductionReportDatasetRequest = {
     reportKind: selectedKind,
     rangeStart,
     rangeEnd,
     registrationScopeCode: "LOCAL_SINGLE_STORE",
     documentKind: "OFFICIAL_INVOICE",
-    terminalId: "HOST-UI",
+    terminalId: inventoryReport ? undefined : "HOST-UI",
+    productSearch: inventoryReport
+      ? productSearch.trim() || undefined
+      : undefined,
+    inventoryLocation: inventoryReport
+      ? inventoryLocation || undefined
+      : undefined,
+    reconciliationStatus:
+      inventoryReport && selectedKind !== "stock-movement"
+        ? reconciliationStatus || undefined
+        : undefined,
   };
 
+  const requestKey = JSON.stringify(body);
+
+  const previewReady =
+    inventoryReport &&
+    dataset !== null &&
+    dataset.reportKind === selectedKind &&
+    previewKey === requestKey &&
+    validateInventoryPreview(dataset, selectedKind);
+
+  function invalidateInventoryPreview() {
+    setDataset(null);
+    setPreviewKey(null);
+    setExportResult(null);
+    setMessage(null);
+    setError(null);
+  }
+
   async function generateDataset() {
+    setDataset(null);
+    setPreviewKey(null);
     setBusy(true);
     setError(null);
     setMessage(null);
     setExportResult(null);
     try {
       const result = await generateProductionReportDataset(body);
+      if (inventoryReport &&
+          !validateInventoryPreview(result, selectedKind)) {
+        throw new Error("Invalid inventory report. Generate a new preview.");
+      }
       setDataset(result);
+      setPreviewKey(requestKey);
       setMessage(`${result.reportTitle}: ${result.summary}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function downloadPreview(format: "csv" | "pdf") {
+    if (!previewReady || !dataset || busy || exporting) return;
+
+    setExporting(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      await downloadInventoryReport(
+        {
+          ...body,
+          previewDatasetSha256: dataset.datasetSha256,
+        },
+        format,
+      );
+
+      setMessage(
+        format === "pdf"
+          ? "PDF download requested. Open the downloaded PDF to print."
+          : "CSV download requested.",
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -337,7 +414,12 @@ export function ProductionReportsPage() {
               getRowKey={(item) => item.kind}
               selectedRowKey={selectedKind}
               onRowClick={(item) => {
+                if (busy || exporting) return;
                 setSelectedKind(item.kind);
+                setProductSearch("");
+                setInventoryLocation("");
+                setReconciliationStatus("");
+                setPreviewKey(null);
                 setDataset(null);
                 setExportResult(null);
                 setMessage(null);
@@ -367,13 +449,99 @@ export function ProductionReportsPage() {
             )}
 
             <div className="grid gap-3">
-              <TextInput value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} placeholder="Range start ISO" />
-              <TextInput value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} placeholder="Range end ISO" />
+              <TextInput disabled={busy || exporting} value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} placeholder="Range start ISO" />
+              <TextInput disabled={busy || exporting} value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} placeholder="Range end ISO" />
             </div>
+
+            {inventoryReport ? (
+              <fieldset
+                disabled={busy || exporting}
+                className="space-y-3"
+              >
+                <legend className="text-sm font-semibold">
+                  Inventory filters
+                </legend>
+
+                <label className="block space-y-1">
+                  <span className="text-sm">Product search</span>
+                  <TextInput
+                    value={productSearch}
+                    maxLength={100}
+                    placeholder="Product name, SKU or barcode"
+                    onChange={event => {
+                      setProductSearch(event.target.value);
+                      invalidateInventoryPreview();
+                    }}
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-sm">Stock location</span>
+                  <select
+                    className="w-full rounded-md border p-2 text-sm"
+                    value={inventoryLocation}
+                    onChange={event => {
+                      setInventoryLocation(event.target.value);
+                      invalidateInventoryPreview();
+                    }}
+                  >
+                    <option value="">All locations</option>
+                    <option value="SHOP">Shop</option>
+                    <option value="WAREHOUSE">Warehouse</option>
+                  </select>
+                </label>
+
+                {selectedKind !== "stock-movement" ? (
+                  <label className="block space-y-1">
+                    <span className="text-sm">Reconciliation status</span>
+                    <select
+                      className="w-full rounded-md border p-2 text-sm"
+                      value={reconciliationStatus}
+                      onChange={event => {
+                        setReconciliationStatus(event.target.value);
+                        invalidateInventoryPreview();
+                      }}
+                    >
+                      <option value="">All statuses</option>
+                      <option value="RECONCILED">Reconciled</option>
+                      <option value="LEGACY_SHOP_POLICY">
+                        Legacy shop allocation
+                      </option>
+                      <option value="RECONCILIATION_REQUIRED">
+                        Requires reconciliation
+                      </option>
+                    </select>
+                  </label>
+                ) : null}
+
+                <Button
+                  variant="secondary"
+                  disabled={
+                    !productSearch &&
+                    !inventoryLocation &&
+                    !reconciliationStatus
+                  }
+                  onClick={() => {
+                    setProductSearch("");
+                    setInventoryLocation("");
+                    setReconciliationStatus("");
+                    invalidateInventoryPreview();
+                  }}
+                >
+                  Clear filters
+                </Button>
+
+                <p className="text-xs">
+                  {selectedKind === "stock-movement"
+                    ? "Location filters include transfers entering or leaving the selected location."
+                    : "Location filters include positive known stock only. Consolidated quantities remain unchanged."}
+                </p>
+              </fieldset>
+            ) : null}
 
             <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
               <p className="font-semibold text-slate-700">Fixed safe request fields</p>
-              <p className="mt-1">Registration scope: LOCAL_SINGLE_STORE · Document kind: OFFICIAL_INVOICE · Terminal: HOST-UI</p>
+              <p className="mt-1">Registration scope: LOCAL_SINGLE_STORE · Document kind: {inventoryReport ? "Operational inventory" : "OFFICIAL_INVOICE"} · Terminal: {inventoryReport ? "Not applicable" : "HOST-UI"}</p>
               <p className="mt-1">Output kind: PDF. No caller-controlled output path or filename field is sent.</p>
             </div>
 
@@ -383,9 +551,34 @@ export function ProductionReportsPage() {
               </Button>
               <Button disabled={!selectedCanRun} variant="success" onClick={() => void exportNativePdf()}>
                 <FileCheck2 aria-hidden="true" size={16} />
-                Export native PDF artifact
+                {inventoryReport ? "Export fresh PDF artifact" : "Export native PDF artifact"}
               </Button>
             </div>
+
+            {inventoryReport ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={!previewReady || busy || exporting}
+                  onClick={() => void downloadPreview("csv")}
+                >
+                  Download CSV
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!previewReady || busy || exporting}
+                  onClick={() => void downloadPreview("pdf")}
+                >
+                  Download PDF
+                </Button>
+                {!previewReady ? (
+                  <p className="text-xs">
+                    Generate a preview for the current report and date range
+                    before downloading.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {busy || exporting ? <LoadingState label={exporting ? "Exporting native PDF artifact…" : "Generating dataset…"} /> : null}
             {message ? <Alert tone="success">{message}</Alert> : null}
@@ -394,7 +587,7 @@ export function ProductionReportsPage() {
         </Card>
       </div>
 
-      {dataset ? (
+      {dataset && (!inventoryReport || previewReady) ? (
         <Card>
           <CardHeader>
             <CardTitle>Dataset readiness</CardTitle>
@@ -414,6 +607,12 @@ export function ProductionReportsPage() {
                 <p className="mt-1 text-sm text-slate-700">{dataset.summary}</p>
               </div>
             </div>
+            {inventoryReport ? (
+              <InventoryReportPreview
+                key={dataset.datasetSha256}
+                dataset={dataset}
+              />
+            ) : null}
             <details className="rounded-md border border-slate-200 bg-slate-50 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-slate-700">Raw dataset envelope</summary>
               <pre className="mt-3 max-h-96 overflow-auto rounded border border-slate-200 bg-white p-3 text-xs">

@@ -247,25 +247,122 @@ public sealed class OwnerAnalyticsApiService
         }
     }
 
-    public Result<byte[]> ExportSalesCsv(OwnerAnalyticsRange range)
+    public Result<byte[]> ExportSalesCsv(
+        OwnerAnalyticsRange range,
+        string? paymentMethod = null)
     {
+        PaymentMethod? selected = null;
+
+        if (!string.IsNullOrWhiteSpace(paymentMethod))
+        {
+            if (!Enum.GetNames<PaymentMethod>().Contains(
+                    paymentMethod, StringComparer.OrdinalIgnoreCase)
+                || !Enum.TryParse<PaymentMethod>(
+                    paymentMethod, true, out var parsed))
+                return Result<byte[]>.Fail(Error.Validation(
+                    "OwnerAnalytics.InvalidPaymentMethod",
+                    "Unsupported payment method."));
+
+            selected = parsed;
+        }
+
+        int selectedColumn = selected switch
+        {
+            PaymentMethod.Cash => 6,
+            PaymentMethod.GCash => 7,
+            PaymentMethod.Maya => 8,
+            PaymentMethod.Debit => 9,
+            PaymentMethod.AccountsReceivable => 10,
+            null => -1,
+            _ => -2
+        };
+
+        if (selectedColumn == -2)
+            return Result<byte[]>.Fail(Error.Validation(
+                "OwnerAnalytics.InvalidPaymentMethod",
+                "Unsupported payment method."));
         try
         {
             using SqliteConnection connection = Open();
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
-                SELECT receipt_no,sale_date,status,total_cents,balance_due_cents
-                FROM sales WHERE sale_date >= $start AND sale_date < $end
-                ORDER BY sale_date,id LIMIT $limit;
+                WITH payment_totals AS (
+                    SELECT p.sale_id,
+                        SUM(CASE WHEN p.method=$cash THEN p.amount_cents ELSE 0 END) AS cash_cents,
+                        SUM(CASE WHEN p.method=$gcash THEN p.amount_cents ELSE 0 END) AS gcash_cents,
+                        SUM(CASE WHEN p.method=$maya THEN p.amount_cents ELSE 0 END) AS maya_cents,
+                        SUM(CASE WHEN p.method=$debit THEN p.amount_cents ELSE 0 END) AS debit_cents
+                    FROM payments p
+                    INNER JOIN sales s ON s.id=p.sale_id
+                    WHERE s.sale_date >= $start AND s.sale_date < $end
+                    GROUP BY p.sale_id
+                )
+                SELECT s.receipt_no,s.sale_date,s.status,
+                       s.total_cents,s.balance_due_cents,
+                       COALESCE(u.display_name,''),
+                       CASE WHEN s.status=$completed
+                            THEN MAX(0,COALESCE(p.cash_cents,0)-s.change_cents)
+                            ELSE 0 END,
+                       CASE WHEN s.status=$completed
+                            THEN COALESCE(p.gcash_cents,0) ELSE 0 END,
+                       CASE WHEN s.status=$completed
+                            THEN COALESCE(p.maya_cents,0) ELSE 0 END,
+                       CASE WHEN s.status=$completed
+                            THEN COALESCE(p.debit_cents,0) ELSE 0 END,
+                       CASE WHEN s.status=$completed
+                            THEN s.balance_due_cents ELSE 0 END,
+                       CASE WHEN s.status=$completed
+                            THEN s.total_cents ELSE 0 END
+                FROM sales s
+                LEFT JOIN payment_totals p ON p.sale_id=s.id
+                LEFT JOIN users u ON u.id=s.cashier_user_id
+                WHERE s.sale_date >= $start AND s.sale_date < $end
+                  AND (
+                    $selectedMethod IS NULL
+                    OR (
+                      s.status=$completed
+                      AND (
+                        ($selectedMethod=$credit AND s.balance_due_cents>0)
+                        OR (
+                          $selectedMethod<>$credit
+                          AND EXISTS (
+                            SELECT 1 FROM payments matching
+                            WHERE matching.sale_id=s.id
+                              AND matching.method=$selectedMethod
+                          )
+                        )
+                      )
+                    )
+                  )
+                ORDER BY s.sale_date,s.id LIMIT $limit;
                 """;
             BindRange(command,range.StartUtc,range.EndUtc); command.Parameters.AddWithValue("$limit",ExportRowLimit+1);
-            StringBuilder csv=new("\uFEFFReceipt,Sale UTC,Status,Sale total cents,Utang originated cents\r\n"); int count=0;
+            command.Parameters.AddWithValue("$selectedMethod",
+                selected.HasValue ? (object)(int)selected.Value : DBNull.Value);
+            command.Parameters.AddWithValue("$credit",(int)PaymentMethod.AccountsReceivable);
+            command.Parameters.AddWithValue("$cash",(int)PaymentMethod.Cash);
+            command.Parameters.AddWithValue("$gcash",(int)PaymentMethod.GCash);
+            command.Parameters.AddWithValue("$maya",(int)PaymentMethod.Maya);
+            command.Parameters.AddWithValue("$debit",(int)PaymentMethod.Debit);
+            command.Parameters.AddWithValue("$completed",(int)SaleStatus.Completed);
+            StringBuilder csv=new("\uFEFFReceipt,Sale UTC,Status,Sale total cents,Utang originated cents,Cashier,Completed net cash cents,Completed GCash cents,Completed Maya cents,Completed debit cents,Completed Utang originated cents,Completed sale total cents");
+            if(selected.HasValue)
+                csv.Append(",Selected payment method,Selected payment amount cents");
+            csv.Append("\r\n");
+            int count=0;
             using SqliteDataReader reader=command.ExecuteReader();
             while(reader.Read())
             {
                 if(++count>ExportRowLimit) return Result<byte[]>.Fail(Error.Validation("OwnerAnalytics.ExportTooLarge",$"Export exceeds {ExportRowLimit} rows; choose a smaller date range."));
                 csv.Append(Csv(reader.GetString(0))).Append(',').Append(Csv(reader.GetString(1))).Append(',')
-                   .Append(reader.GetInt32(2)).Append(',').Append(reader.GetInt64(3)).Append(',').Append(reader.GetInt64(4)).Append("\r\n");
+                   .Append(reader.GetInt32(2)).Append(',').Append(reader.GetInt64(3)).Append(',').Append(reader.GetInt64(4))
+                   .Append(',').Append(Csv(reader.GetString(5)));
+                for(int i=6;i<12;i++)
+                    csv.Append(',').Append(reader.GetInt64(i));
+                if(selected.HasValue)
+                    csv.Append(',').Append(Csv(selected.Value.ToString()))
+                       .Append(',').Append(reader.GetInt64(selectedColumn));
+                csv.Append("\r\n");
             }
             return Result<byte[]>.Success(Encoding.UTF8.GetBytes(csv.ToString()));
         }

@@ -10,6 +10,45 @@ internal static class LocalInventoryManagementEndpoints
 {
     public static WebApplication MapLocalInventoryManagementEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/inventory/locations", (
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            SalrynLocalComposition composition) =>
+        {
+            if (RequireInventoryWritePermissions(
+                    httpContext, sessions) is IResult unauthorized)
+                return unauthorized;
+
+            using var connection =
+                composition.ConnectionFactory.CreateConnection();
+
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+
+            command.CommandText = """
+                SELECT id, code, name, location_type
+                FROM inventory_locations
+                WHERE is_active = 1
+                  AND location_type = 'SellableStorage'
+                ORDER BY code;
+                """;
+
+            using var reader = command.ExecuteReader();
+            var locations = new List<InventoryLocationResponse>();
+
+            while (reader.Read())
+            {
+                locations.Add(new InventoryLocationResponse(
+                    Guid.Parse(reader.GetString(0)),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3)));
+            }
+
+            return Results.Ok(locations);
+        });
+
         app.MapPost("/api/inventory/stock-in", async (
             StockInRequest request,
             HttpContext httpContext,
@@ -35,6 +74,41 @@ internal static class LocalInventoryManagementEndpoints
 
             return result.IsSuccess
                 ? Results.Ok(result.Value)
+                : ToInventoryWriteErrorResult(result.ErrorDetail);
+        });
+
+        app.MapPost("/api/inventory/transfer", async (
+            StockTransferRequest request,
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            SalrynLocalComposition composition,
+            CancellationToken cancellationToken) =>
+        {
+            if (RequireInventoryWritePermissions(
+                    httpContext, sessions) is IResult unauthorized)
+            {
+                return unauthorized;
+            }
+
+            LocalApiSession? session =
+                GetSession(httpContext, sessions);
+
+            if (session is null)
+                return AuthenticationRequired();
+
+            InventoryManagementApiService service = new(composition);
+
+            Result result = await service.TransferAsync(
+                request, session, cancellationToken)
+                .ConfigureAwait(false);
+
+            return result.IsSuccess
+                ? Results.Ok(new
+                {
+                    requestId = request.RequestId,
+                    code = "Inventory.TransferRecorded",
+                    message = "Stock transfer recorded."
+                })
                 : ToInventoryWriteErrorResult(result.ErrorDetail);
         });
 

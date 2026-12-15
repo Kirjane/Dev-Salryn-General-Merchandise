@@ -3,6 +3,13 @@ import type { PagedResponse } from "./types";
 export { printReceiptForSale, testPrintReceipt } from "./receiptPrint";
 export type { ReceiptPrintEnvelope, ReceiptPrintResult } from "./receiptPrint";
 
+export type SalePayment = {
+  id: string;
+  method: string;
+  amount: number;
+  paidAt: string;
+};
+
 export type SaleHistoryItem = {
   id: string;
   receiptNo: string;
@@ -13,6 +20,8 @@ export type SaleHistoryItem = {
   change: number;
   status: string;
   voidReason: string | null;
+  creditOriginated?: number;
+  payments?: SalePayment[];
 };
 
 export type SaleDetail = {
@@ -53,6 +62,7 @@ export type SaleSearchParams = {
   to?: string;
   status?: string;
   receiptNo?: string;
+  paymentMethod?: string;
   page?: number;
   pageSize?: number;
 };
@@ -91,6 +101,7 @@ export async function fetchSalesHistory(
       to: storeDateEndUtcBoundary(params.to),
       status: params.status,
       receiptNo: params.receiptNo,
+      paymentMethod: params.paymentMethod,
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 25,
     })}`,

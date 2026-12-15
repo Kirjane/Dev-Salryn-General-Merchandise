@@ -16,7 +16,10 @@ public sealed record ProductionReportDatasetRequest(
     string? RegistrationScopeCode,
     string? DocumentKind,
     Guid? ActorUserId,
-    string? TerminalId);
+    string? TerminalId,
+    string? ProductSearch = null,
+    string? InventoryLocation = null,
+    string? ReconciliationStatus = null);
 
 public sealed record ProductionReportScope(
     DateTimeOffset RangeStart,
