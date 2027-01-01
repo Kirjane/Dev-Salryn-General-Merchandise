@@ -62,11 +62,12 @@ static IDatabaseMigration[] BuildMigrationsThrough(int maxVersion)
     return all.Where(m => m.Version <= maxVersion).ToArray();
 }
 
-static FixtureInfo BuildPopulatedFixture(string label, int targetVersion)
+static FixtureInfo BuildPopulatedFixture(string label, int targetVersion, List<string> fixtureRoots)
 {
     string root = Path.Combine(
         Path.GetTempPath(),
         $"salryn-rc2-upgrade-{label}-{Guid.NewGuid():N}");
+    fixtureRoots.Add(root);
 
     DbPaths dbPaths = DbPaths.CreateDevelopment(root);
     SqliteConnectionFactory factory = new(dbPaths);
@@ -486,11 +487,7 @@ static long ProductBucketCount(SqliteConnectionFactory factory, Guid productId)
 }
 
 var fixtureRoots = new List<string>();
-FixtureInfo TrackFixture(FixtureInfo info)
-{
-    fixtureRoots.Add(info.Root);
-    return info;
-}
+bool testsSucceeded = false;
 
 try
 {
@@ -498,7 +495,7 @@ try
 // SCENARIO 1: Successful populated RC2 (v33) -> v34 upgrade
 // ============================================================================
 Console.WriteLine("=== SCENARIO 1: Populated RC2 (v33) -> v34 Upgrade ===");
-var s1 = TrackFixture(BuildPopulatedFixture("s1-rc2-to-34", 33));
+var s1 = BuildPopulatedFixture("s1-rc2-to-34", 33, fixtureRoots);
 var s1DetailedBefore = CaptureDetailedSnapshot(s1.Factory);
 var s1Before = s1DetailedBefore.Aggregate;
 
@@ -590,7 +587,7 @@ Check(s1Comp.DatabaseInitialization.CheckStatus().Value.PendingMigrationCount ==
 // SCENARIO 3: Pre-RC2 (v32) -> v33 -> v34 Full Upgrade
 // ============================================================================
 Console.WriteLine("=== SCENARIO 3: Pre-RC2 (v32) -> v33 -> v34 Upgrade ===");
-var s3 = TrackFixture(BuildPopulatedFixture("s3-v32-to-34", 32));
+var s3 = BuildPopulatedFixture("s3-v32-to-34", 32, fixtureRoots);
 var s3DetailedBefore = CaptureDetailedSnapshot(s3.Factory);
 var s3Before = s3DetailedBefore.Aggregate;
 Check(s3Before.MaxVersion == 32, "S3 pre-upgrade max migration version is 32");
@@ -615,7 +612,7 @@ AssertRowLevelPreservation("S3 v32->v34", s3DetailedBefore, s3DetailedAfter);
 // SCENARIO 4: Incompatible Existing Warehouse + Recovery
 // ============================================================================
 Console.WriteLine("=== SCENARIO 4: Incompatible Existing Warehouse & Recovery ===");
-var s4 = TrackFixture(BuildPopulatedFixture("s4-incompat-wh", 33));
+var s4 = BuildPopulatedFixture("s4-incompat-wh", 33, fixtureRoots);
 using (var conn = s4.Factory.CreateConnection())
 {
     conn.Open();
@@ -673,7 +670,7 @@ AssertRowLevelPreservation("S4 recovery", s4DetailedBefore, s4DetailedAfterRecov
 // SCENARIO 5: Interrupted Migration Rollback & Recovery
 // ============================================================================
 Console.WriteLine("=== SCENARIO 5: Interrupted Migration Rollback & Recovery ===");
-var s5 = TrackFixture(BuildPopulatedFixture("s5-interrupted", 33));
+var s5 = BuildPopulatedFixture("s5-interrupted", 33, fixtureRoots);
 var s5DetailedBefore = CaptureDetailedSnapshot(s5.Factory);
 var s5Before = s5DetailedBefore.Aggregate;
 
@@ -730,6 +727,7 @@ Check(ProductBucketCount(s5.Factory, s5.ProdHistoricalNoBuckets) == 0, "S5 recov
 AssertRowLevelPreservation("S5 recovery", s5DetailedBefore, s5DetailedAfterRecover);
 
 Console.WriteLine($"ALL {checks} RC2 UPGRADE QUALIFICATION CHECKS PASSED");
+testsSucceeded = true;
 }
 finally
 {
@@ -759,7 +757,11 @@ finally
         Console.WriteLine($"Disposable fixtures cleaned up ({cleaned.Count}): {string.Join(", ", cleaned)}");
 
     if (cleanupErrors.Count > 0)
-        Console.Error.WriteLine($"WARNING: Failed to clean up some disposable fixtures: {string.Join("; ", cleanupErrors)}");
+    {
+        Console.Error.WriteLine($"ERROR: Failed to clean up disposable fixtures: {string.Join("; ", cleanupErrors)}");
+        if (testsSucceeded)
+            Environment.ExitCode = 1;
+    }
 }
 
 sealed record FixtureInfo(
