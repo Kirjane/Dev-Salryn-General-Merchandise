@@ -6,7 +6,7 @@ using Salryn.Core.ValueObjects;
 
 namespace Salryn.Infrastructure.Data.Repositories.Inventory;
 
-public sealed class SqliteInventoryWriteRepository :
+public sealed partial class SqliteInventoryWriteRepository :
     SqliteRepositoryBase,
     IInventoryWriteRepository
 {
@@ -150,11 +150,28 @@ public sealed class SqliteInventoryWriteRepository :
             transaction,
             movement.ProductId,
             signedQuantityChange,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            movement.LocationId);
 
         if (syncResult.IsFailure)
         {
             return syncResult;
+        }
+
+        if (movement.LocationId.HasValue)
+        {
+            using var location = connection.CreateCommand();
+            location.Transaction = transaction;
+            location.CommandText =
+                "UPDATE stock_movements SET location_id = $location WHERE id = $id;";
+            location.Parameters.AddWithValue(
+                "$location", movement.LocationId.Value.ToString("D"));
+            location.Parameters.AddWithValue(
+                "$id", movement.Id.ToString("D"));
+
+            if (location.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException(
+                    "Stock movement location recording failed.");
         }
 
         return Result.Success();
@@ -312,6 +329,15 @@ public sealed class SqliteInventoryWriteRepository :
 
     private static Result ValidateMovement(StockMovement movement)
     {
+        if (movement.LocationId.HasValue &&
+            (movement.LocationId.Value == Guid.Empty ||
+             movement.MovementType != StockMovementType.StockIn))
+        {
+            return Result.Fail(Error.Validation(
+                "Inventory.InvalidLocationMovement",
+                "Explicit destination is supported for Stock-In only."));
+        }
+
         if (movement.Id == Guid.Empty)
         {
             return Result.Fail(Error.Validation(

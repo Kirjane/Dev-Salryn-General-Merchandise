@@ -123,12 +123,16 @@ function renderPage(page: AppPage, session: SessionState, onLogout: () => void, 
     case "owner-reports":
       return (
         <OwnerReportsPage
-          onOpenSales={(from, to) => {
+          onOpenSales={(from, to, paymentMethod) => {
+            if (!canAccessPage(session, "sales")) return;
+            const paymentQuery = paymentMethod
+              ? `&salesPaymentMethod=${encodeURIComponent(paymentMethod)}&salesStatus=Completed`
+              : "";
             window.history.replaceState({ page: "owner-reports" }, "", "/?page=owner-reports");
             window.history.pushState(
               { page: "sales" },
               "",
-              `/?page=sales&salesFrom=${encodeURIComponent(from)}&salesTo=${encodeURIComponent(to)}`,
+              `/?page=sales&salesFrom=${encodeURIComponent(from)}&salesTo=${encodeURIComponent(to)}${paymentQuery}`,
             );
             setCurrentPageFromExternal(onNavigate, "sales");
           }}

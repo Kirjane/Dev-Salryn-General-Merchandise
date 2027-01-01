@@ -175,8 +175,22 @@ public sealed class OperatorReadService
         string? receiptNo,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? paymentMethod = null)
     {
+        PaymentMethod? selectedMethod = null;
+
+        if (!string.IsNullOrWhiteSpace(paymentMethod))
+        {
+            if (!Enum.GetNames<PaymentMethod>().Contains(paymentMethod, StringComparer.OrdinalIgnoreCase)
+                || !Enum.TryParse<PaymentMethod>(paymentMethod, true, out var parsedMethod))
+            {
+                return Result<PagedApiResponse<SaleHistoryItemResponse>>.Fail(
+                    Error.Validation("Sales.InvalidPaymentMethod", "Unsupported payment method."));
+            }
+            selectedMethod = parsedMethod;
+        }
+
         Result<PagedResult<SaleHistoryItemReadModel>> result = await _composition.SaleReadRepository
             .SearchSalesAsync(
                 new SaleHistoryFilter(
@@ -185,7 +199,8 @@ public sealed class OperatorReadService
                     CashierUserId: null,
                     ReadModelMapper.ParseSaleStatus(status),
                     receiptNo,
-                    ReadModelMapper.ToPageRequest(page, pageSize)),
+                    ReadModelMapper.ToPageRequest(page, pageSize),
+                    selectedMethod),
                 cancellationToken)
             .ConfigureAwait(false);
 

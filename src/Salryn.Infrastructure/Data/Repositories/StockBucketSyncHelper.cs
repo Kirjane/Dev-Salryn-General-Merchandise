@@ -10,8 +10,16 @@ internal static class StockBucketSyncHelper
         SqliteTransaction transaction,
         Guid productId,
         long quantityDeltaX1000,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        Guid? locationId = null)
     {
+        if (locationId.HasValue)
+        {
+            return ApplyExplicitStockIn(
+                connection, transaction, productId,
+                locationId.Value, quantityDeltaX1000, updatedAt);
+        }
+
         using var checkCmd = connection.CreateCommand();
         checkCmd.Transaction = transaction;
         checkCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'product_stock_buckets' LIMIT 1;";
@@ -118,6 +126,128 @@ internal static class StockBucketSyncHelper
         syncCmd.Parameters.AddWithValue("$newQty", newQuantityX1000);
         syncCmd.Parameters.AddWithValue("$now", updatedAt.ToString("O"));
         syncCmd.ExecuteNonQuery();
+
+        return Result.Success();
+    }
+
+    private static Result ApplyExplicitStockIn(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid productId,
+        Guid locationId,
+        long delta,
+        DateTimeOffset now)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.Parameters.AddWithValue("$product", productId.ToString("D"));
+        cmd.Parameters.AddWithValue("$location", locationId.ToString("D"));
+        cmd.Parameters.AddWithValue("$now", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$delta", delta);
+
+        cmd.CommandText = """
+            SELECT COUNT(*) FROM inventory_locations
+            WHERE id = $location
+              AND is_active = 1
+              AND location_type = 'SellableStorage';
+            """;
+
+        if (delta <= 0 || Convert.ToInt64(cmd.ExecuteScalar()) != 1)
+            return Result.Fail(Error.Validation(
+                "Inventory.InvalidStockInDestination",
+                "Select an active sellable storage location."));
+
+        cmd.CommandText = """
+            SELECT stock_on_hand_x1000
+            FROM products WHERE id = $product;
+            """;
+
+        long previousStock = checked(
+            Convert.ToInt64(cmd.ExecuteScalar()) - delta);
+
+        cmd.CommandText = """
+            SELECT COUNT(*),
+                COALESCE(SUM(CASE WHEN bucket_status = 'Available'
+                                  THEN quantity_x1000 ELSE 0 END), 0),
+                COALESCE(MIN(quantity_x1000), 0)
+            FROM product_stock_buckets
+            WHERE product_id = $product;
+            """;
+
+        long bucketCount;
+        long available;
+        long minimum;
+
+        using (var reader = cmd.ExecuteReader())
+        {
+            reader.Read();
+            bucketCount = reader.GetInt64(0);
+            available = reader.GetInt64(1);
+            minimum = reader.GetInt64(2);
+        }
+
+        if (previousStock < 0 || minimum < 0 ||
+            (bucketCount > 0 && available != previousStock))
+            return Result.Fail(Error.Conflict(
+                "Inventory.StockLocationMismatch",
+                "Existing stock balances require reconciliation."));
+
+        // Preserve legacy stock in the original selling location.
+        // Never silently relocate historical quantities to the warehouse.
+        if (bucketCount == 0 && previousStock > 0)
+        {
+            cmd.Parameters.AddWithValue("$legacy", previousStock);
+            cmd.Parameters.AddWithValue("$legacyId",
+                Guid.NewGuid().ToString("D"));
+
+            cmd.CommandText = """
+                INSERT INTO product_stock_buckets
+                    (id, product_id, location_id, bucket_status,
+                     quantity_x1000, updated_at)
+                SELECT $legacyId, $product, id, 'Available',
+                       $legacy, $now
+                FROM inventory_locations
+                WHERE code = 'MAIN-STORE'
+                  AND is_active = 1
+                  AND location_type = 'SellableStorage';
+                """;
+
+            if (cmd.ExecuteNonQuery() != 1)
+                return Result.Fail(Error.Conflict(
+                    "Inventory.MainStoreMissing",
+                    "Legacy stock location could not be resolved."));
+        }
+
+        cmd.Parameters.AddWithValue("$bucketId",
+            Guid.NewGuid().ToString("D"));
+
+        cmd.CommandText = """
+            INSERT INTO product_stock_buckets
+                (id, product_id, location_id, bucket_status,
+                 quantity_x1000, updated_at)
+            VALUES
+                ($bucketId, $product, $location, 'Available',
+                 $delta, $now)
+            ON CONFLICT(product_id, location_id, bucket_status)
+            DO UPDATE SET
+                quantity_x1000 = quantity_x1000 + excluded.quantity_x1000,
+                updated_at = excluded.updated_at;
+            """;
+
+        cmd.ExecuteNonQuery();
+
+        cmd.CommandText = """
+            SELECT COALESCE(SUM(quantity_x1000), 0)
+            FROM product_stock_buckets
+            WHERE product_id = $product
+              AND bucket_status = 'Available';
+            """;
+
+        if (Convert.ToInt64(cmd.ExecuteScalar()) !=
+            checked(previousStock + delta))
+            return Result.Fail(Error.Conflict(
+                "Inventory.StockConservationFailed",
+                "Location balances do not match total stock."));
 
         return Result.Success();
     }

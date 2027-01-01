@@ -19,4 +19,14 @@ export const fetchSalesTrend = (from: string, to: string) => get<SalesTrend>("/a
 export const fetchPaymentMix = (from: string, to: string) => get<PaymentMix>("/api/owner-analytics/payment-mix", from, to);
 export const fetchTopProducts = (from: string, to: string) => get<TopProducts>("/api/owner-analytics/top-products", from, to);
 export const fetchArAging = (from: string, to: string) => get<ArAging>("/api/owner-analytics/ar-aging", from, to);
-export function analyticsExportUrl(kind: "sales" | "ar", from: string, to: string) { return `/api/owner-analytics/export/${kind}.csv?${new URLSearchParams({ from, to })}`; }
+export function analyticsExportUrl(
+  kind: "sales" | "ar",
+  from: string,
+  to: string,
+  paymentMethod?: string,
+) {
+  const query = new URLSearchParams({ from, to });
+  if (kind === "sales" && paymentMethod)
+    query.set("paymentMethod", paymentMethod);
+  return `/api/owner-analytics/export/${kind}.csv?${query}`;
+}

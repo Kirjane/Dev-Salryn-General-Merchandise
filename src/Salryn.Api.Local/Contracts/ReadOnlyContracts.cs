@@ -21,7 +21,10 @@ public sealed record ProductListItemResponse(
     decimal ReorderLevel,
     bool TrackStock,
     bool IsActive,
-    bool UnitAllowsDecimalQuantity = false);
+    bool UnitAllowsDecimalQuantity = false)
+{
+    public decimal? ShopStockOnHand { get; init; }
+}
 
 public sealed record ProductDetailResponse(
     Guid Id,
@@ -48,7 +51,10 @@ public sealed record ProductDetailResponse(
     string? Notes,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    bool UnitAllowsDecimalQuantity = false);
+    bool UnitAllowsDecimalQuantity = false)
+{
+    public decimal? ShopStockOnHand { get; init; }
+}
 
 public sealed record CatalogOptionResponse(
     Guid Id,
@@ -86,7 +92,11 @@ public sealed record SaleHistoryItemResponse(
     decimal AmountPaid,
     decimal Change,
     string Status,
-    string? VoidReason);
+    string? VoidReason)
+{
+    public decimal CreditOriginated { get; init; }
+    public IReadOnlyList<SalePaymentResponse> Payments { get; init; } = Array.Empty<SalePaymentResponse>();
+}
 
 public sealed record SaleItemDetailResponse(
     Guid Id,

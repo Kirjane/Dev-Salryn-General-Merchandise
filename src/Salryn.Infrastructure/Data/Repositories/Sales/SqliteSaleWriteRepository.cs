@@ -198,14 +198,25 @@ public sealed class SqliteSaleWriteRepository :
                     "Sale was not found or is not voidable.")));
             }
 
-            foreach (StockMovement movement in reversalMovements)
+            var originalLocations = ResolveVoidLocations(
+                connection, transaction, saleId, reversalMovements);
+
+            if (originalLocations.IsFailure)
+            {
+                transaction.Rollback();
+                return Task.FromResult(
+                    Result.Fail(originalLocations.ErrorDetail));
+            }
+
+            for (int i = 0; i < reversalMovements.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
                 Result stockResult = ApplyStockMovement(
                     connection,
                     transaction,
-                    movement);
+                    reversalMovements[i],
+                    originalLocations.Value[i]);
 
                 if (stockResult.IsFailure)
                 {
@@ -536,7 +547,8 @@ public sealed class SqliteSaleWriteRepository :
     private static Result ApplyStockMovement(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        StockMovement movement)
+        StockMovement movement,
+        Guid? originalLocationId = null)
     {
         ProductStockState? productState = GetProductStockState(
             connection,
@@ -567,6 +579,24 @@ public sealed class SqliteSaleWriteRepository :
                 "Sale stock movement would make product stock negative."));
         }
 
+        Guid? locationId = null;
+
+        if (movement.MovementType is
+            StockMovementType.Sale or StockMovementType.VoidSale)
+        {
+            var location = ResolveSaleLocation(
+                connection,
+                transaction,
+                movement.ProductId,
+                productState.StockOnHandX1000,
+                originalLocationId);
+
+            if (location.IsFailure)
+                return Result.Fail(location.ErrorDetail);
+
+            locationId = location.Value;
+        }
+
         UpdateProductStock(
             connection,
             transaction,
@@ -577,14 +607,18 @@ public sealed class SqliteSaleWriteRepository :
             connection,
             transaction,
             movement,
-            signedQuantityChange);
+            signedQuantityChange,
+            locationId);
 
         Result syncResult = StockBucketSyncHelper.SyncAvailableStockBucket(
             connection,
             transaction,
             movement.ProductId,
             signedQuantityChange,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            movement.MovementType == StockMovementType.VoidSale
+                ? locationId
+                : null);
 
         if (syncResult.IsFailure)
         {
@@ -592,6 +626,177 @@ public sealed class SqliteSaleWriteRepository :
         }
 
         return Result.Success();
+    }
+
+    private static Result<List<Guid>> ResolveVoidLocations(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid saleId,
+        IReadOnlyList<StockMovement> reversals)
+    {
+        var originals =
+            new Dictionary<
+                (Guid ProductId, long Quantity, long? Cost),
+                Queue<Guid>>();
+
+        // Historical RC2 selling-location identity.
+        Guid legacyShop = Guid.Parse(
+            "00000000-0000-0000-0000-000000000501");
+
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            SELECT product_id, qty_change_x1000,
+                   cost_price_cents, location_id
+            FROM stock_movements
+            WHERE reference_id = $sale
+              AND UPPER(TRIM(reference_type)) = 'SALE'
+              AND movement_type = $type;
+            """;
+
+        cmd.Parameters.AddWithValue(
+            "$sale", saleId.ToString("D"));
+
+        cmd.Parameters.AddWithValue(
+            "$type", (int)StockMovementType.Sale);
+
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                long signedQuantity = reader.GetInt64(1);
+
+                if (signedQuantity >= 0)
+                    return Result<List<Guid>>.Fail(Error.Conflict(
+                        "Sales.InvalidOriginalMovement",
+                        "Original sale movement is invalid."));
+
+                var key = (
+                    Guid.Parse(reader.GetString(0)),
+                    checked(-signedQuantity),
+                    reader.IsDBNull(2)
+                        ? (long?)null
+                        : reader.GetInt64(2));
+
+                Guid location = reader.IsDBNull(3)
+                    ? legacyShop
+                    : Guid.Parse(reader.GetString(3));
+
+                if (!originals.TryGetValue(key, out var locations))
+                {
+                    locations = new Queue<Guid>();
+                    originals.Add(key, locations);
+                }
+
+                locations.Enqueue(location);
+            }
+        }
+
+        var resolved = new List<Guid>();
+
+        foreach (var reversal in reversals)
+        {
+            var key = (
+                reversal.ProductId,
+                reversal.QuantityChange.ValueX1000,
+                reversal.CostPrice?.Cents);
+
+            if (!originals.TryGetValue(key, out var locations) ||
+                locations.Count == 0)
+            {
+                return Result<List<Guid>>.Fail(Error.Conflict(
+                    "Sales.VoidMovementMismatch",
+                    "Void must match recorded sale movements."));
+            }
+
+            resolved.Add(locations.Dequeue());
+        }
+
+        if (originals.Values.Any(x => x.Count != 0))
+        {
+            return Result<List<Guid>>.Fail(Error.Conflict(
+                "Sales.VoidMovementMismatch",
+                "Void must reverse every recorded sale movement."));
+        }
+
+        return Result<List<Guid>>.Success(resolved);
+    }
+
+    private static Result<Guid> ResolveSaleLocation(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid productId,
+        long consolidatedStock,
+        Guid? historicalLocationId = null)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+
+        cmd.Parameters.AddWithValue(
+            "$historical",
+            DbNullableGuid(historicalLocationId));
+
+        cmd.CommandText = """
+            SELECT id FROM inventory_locations
+            WHERE (
+                ($historical IS NULL AND code = 'MAIN-STORE')
+                OR id = $historical
+            )
+              AND is_active = 1
+              AND location_type = 'SellableStorage';
+            """;
+
+        if (cmd.ExecuteScalar() is not string location ||
+            !Guid.TryParse(location, out Guid locationId))
+        {
+            return Result<Guid>.Fail(Error.Conflict(
+                "Sales.SellingLocationUnavailable",
+                "The active selling location cannot be resolved."));
+        }
+
+        cmd.Parameters.AddWithValue(
+            "$product", productId.ToString("D"));
+
+        cmd.CommandText = """
+            SELECT
+                COUNT(*),
+                COALESCE(SUM(
+                    CASE WHEN b.bucket_status = 'Available'
+                    THEN b.quantity_x1000 ELSE 0 END), 0),
+                COALESCE(MIN(b.quantity_x1000), 0),
+                COALESCE(SUM(
+                    CASE WHEN b.bucket_status = 'Available'
+                      AND (l.id IS NULL
+                        OR l.is_active <> 1
+                        OR l.location_type <> 'SellableStorage')
+                    THEN 1 ELSE 0 END), 0)
+            FROM product_stock_buckets b
+            LEFT JOIN inventory_locations l
+              ON l.id = b.location_id
+            WHERE b.product_id = $product;
+            """;
+
+        using var reader = cmd.ExecuteReader();
+        reader.Read();
+
+        long bucketCount = reader.GetInt64(0);
+        long available = reader.GetInt64(1);
+        long minimum = reader.GetInt64(2);
+        long invalidLocations = reader.GetInt64(3);
+
+        if (consolidatedStock < 0 ||
+            minimum < 0 ||
+            invalidLocations > 0 ||
+            (bucketCount > 0 && available != consolidatedStock))
+        {
+            return Result<Guid>.Fail(Error.Conflict(
+                "Inventory.StockLocationMismatch",
+                "Stock balances require reconciliation before checkout."));
+        }
+
+        // Legacy products without buckets retain the
+        // historical MAIN-STORE allocation policy.
+        return Result<Guid>.Success(locationId);
     }
 
     private static ProductStockState? GetProductStockState(
@@ -662,7 +867,8 @@ public sealed class SqliteSaleWriteRepository :
         SqliteConnection connection,
         SqliteTransaction transaction,
         StockMovement movement,
-        long signedQuantityChangeX1000)
+        long signedQuantityChangeX1000,
+        Guid? locationId)
     {
         using var command = connection.CreateCommand();
 
@@ -678,7 +884,8 @@ public sealed class SqliteSaleWriteRepository :
                 reference_id,
                 reason,
                 user_id,
-                created_at
+                created_at,
+                location_id
             )
             VALUES (
                 $id,
@@ -690,7 +897,8 @@ public sealed class SqliteSaleWriteRepository :
                 $referenceId,
                 $reason,
                 $userId,
-                $createdAt
+                $createdAt,
+                $locationId
             );
             """;
 
@@ -704,6 +912,9 @@ public sealed class SqliteSaleWriteRepository :
         command.Parameters.AddWithValue("$reason", DbNullableText(movement.Reason));
         command.Parameters.AddWithValue("$userId", movement.UserId.ToString("D"));
         command.Parameters.AddWithValue("$createdAt", movement.CreatedAt.ToString("O"));
+
+        command.Parameters.AddWithValue(
+            "$locationId", DbNullableGuid(locationId));
 
         command.ExecuteNonQuery();
     }

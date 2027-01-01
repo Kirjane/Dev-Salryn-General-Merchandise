@@ -3,6 +3,7 @@ using Salryn.Core.Common;
 using Salryn.Core.Models;
 using Salryn.Core.Models.ProcureToPay;
 using Salryn.Core.Services;
+using Salryn.Infrastructure.Data.Repositories;
 
 namespace Salryn.Infrastructure.Data.Services;
 
@@ -567,23 +568,6 @@ public sealed partial class SqliteProcureToPayService
                     }
                 }
 
-                if (line.RejectedQtyX1000 > 0)
-                {
-                    bool isDamaged = string.Equals(line.RejectionDisposition, "DamagedWriteOff", StringComparison.OrdinalIgnoreCase);
-                    Guid targetLocId = Guid.Parse(isDamaged ? DefaultDamagedLocationId : DefaultQuarantineLocationId);
-                    string bucketStatus = isDamaged ? StockBucketStatuses.Damaged : StockBucketStatuses.Quarantine;
-
-                    await UpsertStockBucketDeltaAsync(
-                        connection,
-                        transaction,
-                        productId,
-                        targetLocId,
-                        bucketStatus,
-                        line.RejectedQtyX1000,
-                        now,
-                        cancellationToken);
-                }
-
                 if (line.AcceptedQtyX1000 > 0 &&
                     trackStock &&
                     PurchaseClassifications.CanAffectSellableStock(line.PurchaseClassification))
@@ -612,15 +596,19 @@ public sealed partial class SqliteProcureToPayService
                         await updProd.ExecuteNonQueryAsync(cancellationToken);
                     }
 
-                    await UpsertStockBucketDeltaAsync(
-                        connection,
-                        transaction,
-                        productId,
-                        rr.LocationId,
-                        StockBucketStatuses.Available,
-                        line.AcceptedQtyX1000,
-                        now,
-                        cancellationToken);
+                    Result locationSync =
+                        StockBucketSyncHelper.SyncAvailableStockBucket(
+                            connection,
+                            transaction,
+                            productId,
+                            line.AcceptedQtyX1000,
+                            now,
+                            rr.LocationId);
+
+                    if (locationSync.IsFailure)
+                    {
+                        return locationSync;
+                    }
 
                     Guid movementId = Guid.NewGuid();
                     await using (SqliteCommand movCmd = connection.CreateCommand())
@@ -630,12 +618,12 @@ public sealed partial class SqliteProcureToPayService
                             INSERT INTO stock_movements (
                                 id, product_id, movement_type, qty_change_x1000,
                                 cost_price_cents, reference_type, reference_id,
-                                reason, user_id, created_at
+                                reason, user_id, created_at, location_id
                             )
                             VALUES (
                                 $id, $prodId, $movType, $delta,
                                 $unitCost, 'RECEIVING_REPORT', $refId,
-                                $reason, $actor, $now
+                                $reason, $actor, $now, $location
                             );
                             """;
                         movCmd.Parameters.AddWithValue("$id", movementId.ToString("D"));
@@ -644,6 +632,7 @@ public sealed partial class SqliteProcureToPayService
                         movCmd.Parameters.AddWithValue("$delta", line.AcceptedQtyX1000);
                         movCmd.Parameters.AddWithValue("$unitCost", line.UnitCostCents);
                         movCmd.Parameters.AddWithValue("$refId", rr.Id.ToString("D"));
+                        movCmd.Parameters.AddWithValue("$location", rr.LocationId.ToString("D"));
                         movCmd.Parameters.AddWithValue("$reason", $"RR {rr.RrNumber} (PO {rr.PoNumber}, DR {rr.DeliveryReceiptNo})");
                         movCmd.Parameters.AddWithValue("$actor", actorUserId.ToString("D"));
                         movCmd.Parameters.AddWithValue("$now", now.ToString("O"));
@@ -663,6 +652,23 @@ public sealed partial class SqliteProcureToPayService
                         await linkMov.ExecuteNonQueryAsync(cancellationToken);
                     }
                 }
+                if (line.RejectedQtyX1000 > 0)
+                {
+                    bool isDamaged = string.Equals(line.RejectionDisposition, "DamagedWriteOff", StringComparison.OrdinalIgnoreCase);
+                    Guid targetLocId = Guid.Parse(isDamaged ? DefaultDamagedLocationId : DefaultQuarantineLocationId);
+                    string bucketStatus = isDamaged ? StockBucketStatuses.Damaged : StockBucketStatuses.Quarantine;
+
+                    await UpsertStockBucketDeltaAsync(
+                        connection,
+                        transaction,
+                        productId,
+                        targetLocId,
+                        bucketStatus,
+                        line.RejectedQtyX1000,
+                        now,
+                        cancellationToken);
+                }
+
             }
         }
 
@@ -1327,12 +1333,12 @@ public sealed partial class SqliteProcureToPayService
                         INSERT INTO stock_movements (
                             id, product_id, movement_type, qty_change_x1000,
                             cost_price_cents, reference_type, reference_id,
-                            reason, user_id, created_at
+                            reason, user_id, created_at, location_id
                         )
                         VALUES (
                             $id, $prodId, $movType, $delta,
                             $unitCost, 'SUPPLIER_RETURN', $refId,
-                            $reason, $actor, $now
+                            $reason, $actor, $now, $location
                         );
                         """;
                     movCmd.Parameters.AddWithValue("$id", movementId.Value.ToString("D"));
@@ -1341,6 +1347,8 @@ public sealed partial class SqliteProcureToPayService
                     movCmd.Parameters.AddWithValue("$delta", -line.ReturnQtyX1000);
                     movCmd.Parameters.AddWithValue("$unitCost", rrLine.UnitCostCents);
                     movCmd.Parameters.AddWithValue("$refId", sretId.ToString("D"));
+                    movCmd.Parameters.AddWithValue(
+                        "$location", rr.LocationId.ToString("D"));
                     movCmd.Parameters.AddWithValue("$reason", $"Supplier Return {sretNumber} (RR {rr.RrNumber}): {lineReason}");
                     movCmd.Parameters.AddWithValue("$actor", request.ApprovedByUserId.ToString("D"));
                     movCmd.Parameters.AddWithValue("$now", now.ToString("O"));

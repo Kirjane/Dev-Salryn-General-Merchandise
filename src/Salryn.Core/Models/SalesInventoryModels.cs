@@ -123,6 +123,8 @@ public sealed class Payment
 
 public sealed class StockMovement
 {
+    public Guid? LocationId { get; init; }
+
     public Guid Id { get; init; } = Guid.NewGuid();
 
     public Guid ProductId { get; init; }

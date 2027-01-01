@@ -9,7 +9,7 @@ using Salryn.Core.Services.Reports;
 
 namespace Salryn.Infrastructure.Reports;
 
-public sealed class PreCrystalReportDatasetService
+public sealed partial class PreCrystalReportDatasetService
 {
     private const string SchemaCode = "SALRYN_PRECRYSTAL_REPORT_DATASET_V1";
 
@@ -21,13 +21,18 @@ public sealed class PreCrystalReportDatasetService
 
     private readonly IOfficialReportingProjectionService _projection;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Salryn.Infrastructure.Data.SqliteConnectionFactory?
+        _inventoryConnectionFactory;
 
     public PreCrystalReportDatasetService(
         IOfficialReportingProjectionService projection,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        Salryn.Infrastructure.Data.SqliteConnectionFactory?
+            inventoryConnectionFactory = null)
     {
         _projection = projection ?? throw new ArgumentNullException(nameof(projection));
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _inventoryConnectionFactory = inventoryConnectionFactory;
     }
 
     public IReadOnlyList<ProductionReportCatalogItem> GetCatalog() => PreCrystalReportCatalog.All;
@@ -74,6 +79,22 @@ public sealed class PreCrystalReportDatasetService
         {
             return Result<ProductionReportDatasetEnvelope>.Success(
                 Seal(BuildUnavailableDataset(normalizedRequest, catalogItem)));
+        }
+
+        if (InventoryReportCsvExporter.Supports(catalogItem.Kind))
+        {
+            return BuildFilteredInventoryReport(
+                normalizedRequest, catalogItem, cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ProductSearch) ||
+            !string.IsNullOrWhiteSpace(request.InventoryLocation) ||
+            !string.IsNullOrWhiteSpace(request.ReconciliationStatus))
+        {
+            return Result<ProductionReportDatasetEnvelope>.Fail(
+                Error.Validation(
+                    "Reports.UnsupportedInventoryFilter",
+                    "Inventory filters require an inventory report."));
         }
 
         OfficialReportingProjectionRequest projectionRequest = new(

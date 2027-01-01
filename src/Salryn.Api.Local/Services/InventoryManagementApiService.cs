@@ -49,6 +49,7 @@ public sealed class InventoryManagementApiService
             Id = Guid.NewGuid(),
             ProductId = input.Product.Id,
             MovementType = StockMovementType.StockIn,
+            LocationId = request.LocationId,
             QuantityChange = input.Quantity,
             CostPrice = null,
             ReferenceType = StockInReferenceType,
@@ -79,6 +80,7 @@ public sealed class InventoryManagementApiService
                     productName = input.Product.Name,
                     barcode = input.Product.Barcode,
                     quantity = input.Quantity.ToUnits(),
+                    locationId = movement.LocationId,
                     reference = request.Reference
                 },
                 reason: movement.Reason,
@@ -95,6 +97,41 @@ public sealed class InventoryManagementApiService
                 request.Reference,
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    public Task<Result> TransferAsync(
+        StockTransferRequest request,
+        LocalApiSession session,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Quantity <= 0m ||
+            request.Quantity > long.MaxValue / 1000m ||
+            decimal.Round(request.Quantity, 3) != request.Quantity)
+        {
+            return Task.FromResult(Result.Fail(Error.Validation(
+                "Inventory.InvalidTransferQuantity",
+                "Enter a positive quantity with at most three decimal places.")));
+        }
+
+        var quantity = Quantity.FromUnits(request.Quantity);
+
+        if (quantity.IsFailure)
+            return Task.FromResult(Result.Fail(quantity.ErrorDetail));
+
+        var repository =
+            new Salryn.Infrastructure.Data.Repositories.Inventory
+                .SqliteInventoryWriteRepository(
+                    _composition.ConnectionFactory);
+
+        return repository.TransferStockAsync(
+            request.RequestId,
+            request.ProductId,
+            request.SourceLocationId,
+            request.DestinationLocationId,
+            quantity.Value,
+            session.UserId,
+            request.Reason,
+            cancellationToken);
     }
 
     public async Task<Result<StockWriteResponse>> AdjustAsync(

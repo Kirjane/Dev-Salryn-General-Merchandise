@@ -7,7 +7,7 @@ using Salryn.Core.Services.Reports;
 
 namespace Salryn.Infrastructure.Reports.NativePdf;
 
-public static class NativePdfDocumentBuilder
+public static partial class NativePdfDocumentBuilder
 {
     static NativePdfDocumentBuilder()
     {
@@ -24,7 +24,14 @@ public static class NativePdfDocumentBuilder
         ArgumentNullException.ThrowIfNull(dataset);
         cancellationToken.ThrowIfCancellationRequested();
 
-        Document document = BuildDocument(dataset, cancellationToken);
+        Document document =
+            dataset.SafetyFlags.DatasetAvailable &&
+            dataset.ReportKind is (
+                ProductionReportKinds.InventoryOnHand or
+                ProductionReportKinds.StockMovement or
+                ProductionReportKinds.LowStockReorder)
+            ? BuildInventoryDocument(dataset, cancellationToken)
+            : BuildDocument(dataset, cancellationToken);
         PdfDocumentRenderer renderer = new()
         {
             Document = document

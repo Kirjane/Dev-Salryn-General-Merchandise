@@ -23,8 +23,8 @@ internal static class LocalOwnerAnalyticsEndpoints
             Result<OwnerAnalyticsRange> range=OwnerAnalyticsRange.Create(from,to);
             return range.IsFailure?ErrorResult(range.ErrorDetail):ToResult(a.GetArAging(range.Value));
         });
-        app.MapGet("/api/owner-analytics/export/sales.csv", (DateOnly? from, DateOnly? to, HttpContext c, LocalApiSessionService s, OwnerAnalyticsApiService a) =>
-            Csv(c,s,a,from,to,false,(service,range)=>service.ExportSalesCsv(range),"salryn-sales.csv"));
+        app.MapGet("/api/owner-analytics/export/sales.csv", (DateOnly? from, DateOnly? to, string? paymentMethod, HttpContext c, LocalApiSessionService s, OwnerAnalyticsApiService a) =>
+            Csv(c,s,a,from,to,false,(service,range)=>service.ExportSalesCsv(range,paymentMethod),"salryn-sales.csv"));
         app.MapGet("/api/owner-analytics/export/ar.csv", (DateOnly? from, DateOnly? to, HttpContext c, LocalApiSessionService s, OwnerAnalyticsApiService a) =>
             Csv(c,s,a,from,to,true,(service,range)=>service.ExportArCsv(range),"salryn-ar.csv"));
         return app;

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../api/http";
+import { useAppSession } from "../hooks/useAppSession";
+import { StockTransferDialog } from "./StockTransferDialog";
 import {
   fetchLowStockProducts,
   fetchStockMovements,
@@ -8,6 +10,7 @@ import {
   type StockMovement,
 } from "../api/inventory";
 import {
+  fetchInventoryLocations,
   submitStockAdjustment,
   submitStockIn,
 } from "../api/inventoryManagement";
@@ -42,6 +45,7 @@ const movementTypeOptions = [
 type StockDialogMode = "stock-in" | "adjustment";
 type AdjustmentDirection = "add" | "remove";
 type StockFormState = {
+  locationId: string;
   productId: string;
   productSearch: string;
   quantity: string;
@@ -50,6 +54,7 @@ type StockFormState = {
   direction: AdjustmentDirection;
 };
 const emptyStockForm: StockFormState = {
+  locationId: "",
   productId: "",
   productSearch: "",
   quantity: "",
@@ -138,6 +143,14 @@ function readInitialProductFilter(): { productId: string; productName: string } 
 
 export function InventoryPage() {
   const { notify } = useNotifications();
+  const sessionQuery = useAppSession();
+  const [showTransfer, setShowTransfer] = useState(false);
+  const operator = sessionQuery.data?.user;
+  const canTransfer =
+    sessionQuery.data?.isAuthenticated &&
+    operator &&
+    ["Inventory.Adjust", "Inventory.View", "Products.View"]
+      .every((permission) => operator.permissions.includes(permission));
   const initialProductFilter = useMemo(() => readInitialProductFilter(), []);
   const [page, setPage] = useState(1);
   const [filterProductId, setFilterProductId] = useState(initialProductFilter.productId);
@@ -167,6 +180,15 @@ export function InventoryPage() {
         pageSize: 25,
       }),
   });
+  const locationsQuery = useQuery({
+    queryKey: ["inventory-storage-locations"],
+    queryFn: fetchInventoryLocations,
+    enabled: showStockDialog && dialogMode === "stock-in",
+    staleTime: 0,
+  });
+
+  const locations = locationsQuery.data ?? [];
+
   const productLookupQuery = useQuery({
     queryKey: [
       "inventory-stock-write-products",
@@ -240,6 +262,14 @@ export function InventoryPage() {
   }
   function validateStockForm(): string | null {
     if (!form.productId) return "Product is required.";
+
+    if (dialogMode === "stock-in") {
+      if (locationsQuery.isFetching || locationsQuery.isError)
+        return "Storage locations must be loaded before recording stock.";
+
+      if (!locations.some((location) => location.id === form.locationId))
+        return "Select a valid stock destination.";
+    }
     if (toNumber(form.quantity) <= 0)
       return dialogMode === "stock-in"
         ? "Stock-In quantity must be greater than zero."
@@ -271,6 +301,7 @@ export function InventoryPage() {
       const result =
         dialogMode === "stock-in"
           ? await submitStockIn({
+              locationId: form.locationId,
               productId: form.productId,
               quantity: toNumber(form.quantity),
               reason: form.reason.trim(),
@@ -415,6 +446,14 @@ export function InventoryPage() {
             >
               Stock Adjustment
             </Button>
+            {canTransfer ? (
+              <Button
+                variant="secondary"
+                onClick={() => setShowTransfer(true)}
+              >
+                Stock Transfer
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               onClick={refreshAll}
@@ -577,6 +616,19 @@ export function InventoryPage() {
           </CardBody>
         </Card>
       </div>
+      {showTransfer && canTransfer && operator ? (
+        <StockTransferDialog
+          key={operator.userId}
+          operatorId={operator.userId}
+          onClose={() => setShowTransfer(false)}
+          onSuccess={() => {
+            setShowTransfer(false);
+            refreshAll();
+            setWriteMessage("Stock transfer recorded. Total inventory is unchanged.");
+          }}
+        />
+      ) : null}
+
       {showStockDialog ? (
         <Dialog
           title={dialogMode === "stock-in" ? "Stock-In" : "Stock Adjustment"}
@@ -593,7 +645,14 @@ export function InventoryPage() {
               <Button
                 variant="success"
                 onClick={() => void submitStockWrite()}
-                disabled={isSavingStock || productLookupQuery.isLoading}
+                disabled={
+                  isSavingStock ||
+                  productLookupQuery.isLoading ||
+                  (dialogMode === "stock-in" &&
+                    (locationsQuery.isFetching ||
+                      locationsQuery.isError ||
+                      !locations.some((location) => location.id === form.locationId)))
+                }
               >
                 {isSavingStock
                   ? "Saving..."
@@ -650,6 +709,64 @@ export function InventoryPage() {
                 Scan or enter the product barcode to select the product, then record the quantity movement.
               </p>
             </div>
+            {dialogMode === "stock-in" ? (
+              <div className="space-y-2">
+                <label
+                  htmlFor="stock-in-destination"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+                >
+                  Destination location
+                </label>
+
+                {locationsQuery.isFetching ? (
+                  <LoadingState label="Loading storage locations..." />
+                ) : locationsQuery.isError ? (
+                  <>
+                    <ErrorState message="Unable to load storage locations." />
+                    <Button
+                      variant="secondary"
+                      onClick={() => void locationsQuery.refetch()}
+                    >
+                      Retry location lookup
+                    </Button>
+                  </>
+                ) : (
+                  <select
+                    id="stock-in-destination"
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+                    value={form.locationId}
+                    disabled={isSavingStock}
+                    required
+                    onChange={(event) =>
+                      updateForm("locationId", event.target.value)
+                    }
+                  >
+                    <option value="">Select destination</option>
+                    {locations.map((location) => (
+                      <option key={location.id} value={location.id}>
+                        {location.code === "MAIN-STORE"
+                          ? "Shop / Main Store"
+                          : location.name} ({location.code})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {!locationsQuery.isFetching &&
+                !locationsQuery.isError &&
+                locations.length === 0 ? (
+                  <Alert tone="warning">
+                    No active storage locations are available.
+                  </Alert>
+                ) : null}
+
+                <p className="text-xs text-slate-500">
+                  Stock will be added only to the selected location.
+                  Warehouse stock must be transferred to the shop before checkout.
+                </p>
+              </div>
+            ) : null}
+
             {dialogMode === "adjustment" ? (
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">

@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using Salryn.Core.Common;
 using Salryn.Core.Models;
 using Salryn.Core.ReadModels;
@@ -242,7 +242,7 @@ public sealed class SqliteProductReadRepository :
     {
         using var command = connection.CreateCommand();
 
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT
                 p.id,
                 p.sku,
@@ -255,6 +255,7 @@ public sealed class SqliteProductReadRepository :
                 p.selling_price_cents,
                 p.cost_price_cents,
                 p.stock_on_hand_x1000,
+                {{ShopAvailabilitySql}} AS shop_stock_on_hand_x1000,
                 p.reorder_level_x1000,
                 p.track_stock,
                 p.tax_classification,
@@ -339,7 +340,10 @@ public sealed class SqliteProductReadRepository :
             reader.GetNullableString("notes"),
             reader.GetDateTimeOffsetValue("created_at"),
             reader.GetNullableDateTimeOffsetValue("updated_at"),
-            reader.GetBoolValue("unit_allows_decimal_quantity"));
+            reader.GetBoolValue("unit_allows_decimal_quantity"))
+        {
+            ShopStockOnHand = ReadShopAvailability(reader)
+        };
     }
 
     // Kirch: SQLite stores nullable foreign keys as text, so this keeps nullable GUID parsing in one place.
@@ -386,7 +390,10 @@ public sealed class SqliteProductReadRepository :
             reader.GetBoolValue("track_stock"),
             ReadTaxClassification(reader, "tax_classification"),
             reader.GetBoolValue("is_active"),
-            reader.GetBoolValue("unit_allows_decimal_quantity"));
+            reader.GetBoolValue("unit_allows_decimal_quantity"))
+        {
+            ShopStockOnHand = ReadShopAvailability(reader)
+        };
     }
 
     private static ProductTaxClassification ReadTaxClassification(SqliteDataReader reader, string columnName)
@@ -402,7 +409,66 @@ public sealed class SqliteProductReadRepository :
         return parsed.Value;
     }
 
-    private const string ProductDetailSql = """
+
+    private const string ShopAvailabilitySql = """
+        CASE
+            WHEN p.track_stock = 0 THEN NULL
+            WHEN NOT EXISTS (
+                SELECT 1 FROM inventory_locations
+                WHERE code = 'MAIN-STORE'
+                  AND is_active = 1
+                  AND location_type = 'SellableStorage'
+            ) THEN NULL
+            WHEN NOT EXISTS (
+                SELECT 1 FROM product_stock_buckets
+                WHERE product_id = p.id
+            ) THEN p.stock_on_hand_x1000
+            WHEN EXISTS (
+                SELECT 1
+                FROM product_stock_buckets sb
+                JOIN inventory_locations loc ON loc.id = sb.location_id
+                WHERE sb.product_id = p.id
+                  AND (
+                      sb.quantity_x1000 < 0
+                      OR (
+                          sb.bucket_status = 'Available'
+                          AND (
+                              loc.is_active <> 1
+                              OR loc.location_type <> 'SellableStorage'
+                          )
+                      )
+                  )
+            ) THEN NULL
+            WHEN (
+                SELECT COALESCE(SUM(quantity_x1000), 0)
+                FROM product_stock_buckets
+                WHERE product_id = p.id
+                  AND bucket_status = 'Available'
+            ) <> p.stock_on_hand_x1000 THEN NULL
+            ELSE (
+                SELECT COALESCE(SUM(sb.quantity_x1000), 0)
+                FROM product_stock_buckets sb
+                JOIN inventory_locations loc ON loc.id = sb.location_id
+                WHERE sb.product_id = p.id
+                  AND sb.bucket_status = 'Available'
+                  AND loc.code = 'MAIN-STORE'
+                  AND loc.is_active = 1
+                  AND loc.location_type = 'SellableStorage'
+            )
+        END
+        """;
+
+    private static Quantity? ReadShopAvailability(
+        SqliteDataReader reader)
+    {
+        int ordinal = reader.GetOrdinal("shop_stock_on_hand_x1000");
+
+        return reader.IsDBNull(ordinal)
+            ? null
+            : Quantity.FromX1000(reader.GetInt64(ordinal)).Value;
+    }
+
+    private const string ProductDetailSql = $$"""
         SELECT
             p.id,
             p.sku,
@@ -422,6 +488,7 @@ public sealed class SqliteProductReadRepository :
             p.selling_price_cents,
             p.wholesale_price_cents,
             p.stock_on_hand_x1000,
+            {{ShopAvailabilitySql}} AS shop_stock_on_hand_x1000,
             p.reorder_level_x1000,
             p.track_stock,
             p.allow_discount,

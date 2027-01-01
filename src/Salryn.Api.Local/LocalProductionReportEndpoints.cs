@@ -20,6 +20,8 @@ public static class LocalProductionReportEndpoints
         this WebApplication app,
         SqliteConnectionFactory connectionFactory)
     {
+        var inventoryPreviews = new InventoryReportPreviewStore();
+
         app.MapGet("/api/production-reports/catalog", (
             HttpContext httpContext,
             LocalApiSessionService sessions) =>
@@ -96,6 +98,23 @@ public static class LocalProductionReportEndpoints
                 .BuildDatasetAsync(request, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (result.IsSuccess &&
+                result.Value.SafetyFlags.DatasetAvailable &&
+                InventoryReportCsvExporter.Supports(request.ReportKind))
+            {
+                var session = GetSession(httpContext, sessions);
+
+                if (session is null)
+                {
+                    return Results.Unauthorized();
+                }
+
+                inventoryPreviews.Remember(
+                    session.SessionId, request, result.Value);
+
+                httpContext.Response.Headers["Cache-Control"] = "no-store";
+            }
+
             return ToJson(result);
         });
 
@@ -147,6 +166,179 @@ public static class LocalProductionReportEndpoints
             return ToJson(result);
         });
 
+        app.MapPost("/api/production-reports/export/csv", async (
+            ProductionReportDatasetApiRequest body,
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryBuildDatasetRequest(
+                body, httpContext, sessions,
+                out ProductionReportDatasetRequest request,
+                out ProductionReportCatalogItem catalogItem,
+                out IResult? bad))
+            {
+                return bad!;
+            }
+
+            if (!InventoryReportCsvExporter.Supports(catalogItem.Kind))
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.UnsupportedCsvKind",
+                        message = "CSV is available for inventory reports."
+                    },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await ResolveInventoryDownloadDataset(
+                connectionFactory,
+                inventoryPreviews,
+                GetSession(httpContext, sessions),
+                body.PreviewDatasetSha256,
+                request,
+                cancellationToken).ConfigureAwait(false);
+
+            if (result.IsFailure)
+            {
+                return ToJson(result);
+            }
+
+            if (!result.Value.SafetyFlags.DatasetAvailable)
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.DatasetUnavailable",
+                        message = "Report dataset is unavailable."
+                    },
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            byte[] bytes =
+                InventoryReportCsvExporter.Export(result.Value);
+
+            string filename =
+                $"{catalogItem.Kind}-{result.Value.GeneratedAt:yyyyMMdd-HHmmss}.csv";
+
+            httpContext.Response.Headers["Cache-Control"] = "no-store";
+
+            httpContext.Response.Headers["X-Salryn-Dataset-Sha256"] =
+                result.Value.DatasetSha256;
+
+            return Results.File(
+                bytes,
+                "text/csv; charset=utf-8",
+                filename);
+        });
+
+        app.MapPost("/api/production-reports/export/pdf", async (
+            ProductionReportDatasetApiRequest body,
+            HttpContext httpContext,
+            LocalApiSessionService sessions,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryBuildDatasetRequest(
+                body, httpContext, sessions,
+                out ProductionReportDatasetRequest request,
+                out ProductionReportCatalogItem catalogItem,
+                out IResult? bad))
+            {
+                return bad!;
+            }
+
+            if (!InventoryReportCsvExporter.Supports(catalogItem.Kind))
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.UnsupportedInventoryPdfKind",
+                        message = "This download supports inventory reports."
+                    },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var dataset = await ResolveInventoryDownloadDataset(
+                connectionFactory,
+                inventoryPreviews,
+                GetSession(httpContext, sessions),
+                body.PreviewDatasetSha256,
+                request,
+                cancellationToken).ConfigureAwait(false);
+
+            if (dataset.IsFailure)
+            {
+                return ToJson(dataset);
+            }
+
+            if (!dataset.Value.SafetyFlags.DatasetAvailable)
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.DatasetUnavailable",
+                        message = "Report dataset is unavailable."
+                    },
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            byte[] bytes;
+
+            try
+            {
+                bytes = await Task.Run(
+                    () => NativePdfDocumentBuilder.BuildPdfBytes(
+                        dataset.Value, cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.InventoryPdfGenerationFailed",
+                        message = "Inventory PDF could not be generated."
+                    },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+
+            if (bytes.Length < 5 ||
+                bytes[0] != 0x25 ||
+                bytes[1] != 0x50 ||
+                bytes[2] != 0x44 ||
+                bytes[3] != 0x46 ||
+                bytes[4] != 0x2D)
+            {
+                return Results.Json(
+                    new
+                    {
+                        code = "Reports.InvalidPdfArtifact",
+                        message = "Generated report is not a valid PDF artifact."
+                    },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+
+            httpContext.Response.Headers["Cache-Control"] = "no-store";
+
+            httpContext.Response.Headers["X-Salryn-Dataset-Sha256"] =
+                dataset.Value.DatasetSha256;
+
+            string filename =
+                $"{catalogItem.Kind}-{dataset.Value.GeneratedAt:yyyyMMdd-HHmmss}.pdf";
+
+            return Results.File(
+                bytes,
+                "application/pdf",
+                filename);
+        });
+
         app.MapPost("/api/production-reports/export", async (
             ProductionReportExportApiRequest body,
             HttpContext httpContext,
@@ -167,7 +359,10 @@ public static class LocalProductionReportEndpoints
                 body.BirMachineProfileId,
                 body.RegistrationScopeCode,
                 body.DocumentKind,
-                body.TerminalId);
+                body.TerminalId,
+                ProductSearch: body.ProductSearch,
+                InventoryLocation: body.InventoryLocation,
+                ReconciliationStatus: body.ReconciliationStatus);
 
             if (!TryBuildDatasetRequest(datasetBody, httpContext, sessions, out ProductionReportDatasetRequest request, out _, out IResult? bad))
             {
@@ -196,8 +391,51 @@ public static class LocalProductionReportEndpoints
         });
     }
 
+    private static async Task<Result<ProductionReportDatasetEnvelope>>
+        ResolveInventoryDownloadDataset(
+            SqliteConnectionFactory connectionFactory,
+            InventoryReportPreviewStore previews,
+            LocalApiSession? session,
+            string? previewHash,
+            ProductionReportDatasetRequest request,
+            CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (session is null)
+        {
+            return Result<ProductionReportDatasetEnvelope>.Fail(
+                Error.Unauthorized(
+                    "Session.Required",
+                    "Authenticated session required."));
+        }
+
+        // Preserve compatibility with existing direct downloads.
+        if (previewHash is null)
+        {
+            return await ComposeDatasetService(connectionFactory)
+                .BuildDatasetAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var cached = previews.Find(
+            session.SessionId, previewHash, request);
+
+        if (cached is null)
+        {
+            return Result<ProductionReportDatasetEnvelope>.Fail(
+                Error.Conflict(
+                    "Reports.PreviewUnavailable",
+                    "Report preview expired or changed. Generate a new preview."));
+        }
+
+        return Result<ProductionReportDatasetEnvelope>.Success(cached);
+    }
+
     private static PreCrystalReportDatasetService ComposeDatasetService(SqliteConnectionFactory connectionFactory) =>
-        new(new SqliteOfficialReportingProjectionService(connectionFactory));
+        new(
+            new SqliteOfficialReportingProjectionService(connectionFactory),
+            inventoryConnectionFactory: connectionFactory);
 
     private static NativePdfReportExportService ComposeNativePdfExportService() =>
         new(new NativePdfReportRenderer(), new NativePdfArtifactStore(NativePdfArtifactRootPolicy.CreateDefault()));
@@ -263,7 +501,10 @@ public static class LocalProductionReportEndpoints
             string.IsNullOrWhiteSpace(body.RegistrationScopeCode) ? "LOCAL_SINGLE_STORE" : body.RegistrationScopeCode.Trim(),
             normalizedDocumentKind,
             session.UserId,
-            string.IsNullOrWhiteSpace(body.TerminalId) ? null : body.TerminalId.Trim());
+            string.IsNullOrWhiteSpace(body.TerminalId) ? null : body.TerminalId.Trim(),
+            body.ProductSearch,
+            body.InventoryLocation,
+            body.ReconciliationStatus);
         return true;
     }
 
@@ -406,7 +647,11 @@ public static class LocalProductionReportEndpoints
         string? BirMachineProfileId,
         string? RegistrationScopeCode,
         string? DocumentKind,
-        string? TerminalId);
+        string? TerminalId,
+        string? PreviewDatasetSha256 = null,
+        string? ProductSearch = null,
+        string? InventoryLocation = null,
+        string? ReconciliationStatus = null);
 
     public sealed record ProductionReportRenderApiRequest(
         string? ReportKind,
@@ -427,5 +672,8 @@ public static class LocalProductionReportEndpoints
         string? RegistrationScopeCode,
         string? DocumentKind,
         string? TerminalId,
-        string? RequestedOutputKind);
+        string? RequestedOutputKind,
+        string? ProductSearch = null,
+        string? InventoryLocation = null,
+        string? ReconciliationStatus = null);
 }

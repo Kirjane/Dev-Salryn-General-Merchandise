@@ -12,6 +12,7 @@ export type ProductListItem = {
   sellingPrice: number;
   costPrice: number | null;
   stockOnHand: number;
+  shopStockOnHand?: number | null;
   reorderLevel: number;
   trackStock: boolean;
   isActive: boolean;
@@ -36,6 +37,7 @@ export type ProductDetail = {
   sellingPrice: number;
   wholesalePrice: number | null;
   stockOnHand: number;
+  shopStockOnHand?: number | null;
   reorderLevel: number;
   trackStock: boolean;
   allowDiscount: boolean;

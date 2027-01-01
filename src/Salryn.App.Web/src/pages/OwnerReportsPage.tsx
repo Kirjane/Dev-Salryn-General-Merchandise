@@ -224,7 +224,7 @@ export function OwnerReportsPage({
   onOpenReceivables,
   onOpenPayables,
 }: {
-  onOpenSales?: (from: string, to: string) => void;
+  onOpenSales?: (from: string, to: string, paymentMethod?: string) => void;
   onOpenReceivables?: () => void;
   onOpenPayables?: () => void;
 }) {
@@ -234,6 +234,7 @@ export function OwnerReportsPage({
   const [preset, setPreset] = useState<Preset>("7");
   const [from, setFrom] = useState(initial[0]);
   const [to, setTo] = useState(initial[1]);
+  const [exportMethod, setExportMethod] = useState("");
   function choose(value: Preset) {
     setPreset(value);
     if (value !== "custom") {
@@ -315,11 +316,24 @@ export function OwnerReportsPage({
         status={<StatusPill tone="info">Reports.View</StatusPill>}
         actions={
           <>
+            <select
+              aria-label="CSV payment method"
+              value={exportMethod}
+              onChange={(event) => setExportMethod(event.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">All sales</option>
+              <option value="Cash">Cash</option>
+              <option value="GCash">GCash</option>
+              <option value="Maya">Maya</option>
+              <option value="Debit">Debit card</option>
+              <option value="AccountsReceivable">Utang originated</option>
+            </select>
             <a
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              href={analyticsExportUrl("sales", from, to)}
+              href={analyticsExportUrl("sales", from, to, exportMethod)}
             >
-              Export sales CSV
+              {exportMethod ? "Export completed payment CSV" : "Export sales CSV"}
             </a>
             {ar.data ? (
               <a
@@ -516,6 +530,33 @@ export function OwnerReportsPage({
               </CardHeader>
               <CardBody>
                 <PaymentMixChart rows={mix.data?.rows ?? []} />
+                {onOpenSales &&
+                 hasPermission(session.data, Permissions.SalesViewHistory) &&
+                 mix.isSuccess && !mix.isFetching ? (
+                  <div className="mt-4 border-t border-slate-200 pt-3">
+                    <p className="mb-2 text-xs font-medium text-slate-600">
+                      View completed transactions
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        ["Cash", "Cash"],
+                        ["GCash", "GCash"],
+                        ["Maya", "Maya"],
+                        ["Debit", "Debit card"],
+                        ["AccountsReceivable", "Utang"],
+                      ].map(([method, label]) => (
+                        <button
+                          key={method}
+                          type="button"
+                          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100 focus-visible:outline focus-visible:outline-2"
+                          onClick={() => onOpenSales(from, to, method)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </CardBody>
             </Card>
 

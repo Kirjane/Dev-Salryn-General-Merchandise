@@ -88,10 +88,20 @@ public sealed class FastAddProductApiService
             UpdatedAt = null
         };
 
-        // One repository transaction owns product, MAIN-STORE bucket, stock-in and creation audit.
+        // One repository transaction owns product, location bucket, stock-in and creation audit.
         // A failed stock or audit stage rolls back the product, including for zero-stock creates.
-        Result writeResult = await _fastAddWriter
-            .CreateAsync(product, input.InitialStockQuantity, session.UserId, cancellationToken)
+        Result<bool> writeResult = await _fastAddWriter
+            .CreateWithDestinationAsync(
+                product, input.InitialStockQuantity,
+                session.UserId, cancellationToken,
+                request.LocationId,
+                allowOtherLocations:
+                    session.Permissions.Contains(
+                        LocalApiPermissions.InventoryAdjust,
+                        StringComparer.Ordinal) &&
+                    session.Permissions.Contains(
+                        LocalApiPermissions.InventoryView,
+                        StringComparer.Ordinal))
             .ConfigureAwait(false);
         if (writeResult.IsFailure)
         {
@@ -117,10 +127,15 @@ public sealed class FastAddProductApiService
             product.ReorderLevel.ToUnits(),
             product.TrackStock,
             product.IsActive,
-            unit.AllowsDecimalQuantity);
+            unit.AllowsDecimalQuantity)
+        {
+            ShopStockOnHand = writeResult.Value
+                ? input.InitialStockQuantity.ToUnits()
+                : 0m
+        };
 
         string message = stockMovementCreated
-            ? "Product created, initial stock recorded, and product is ready for cart add."
+            ? "Product created and initial stock recorded at the selected storage location."
             : "Product created with zero initial stock. Add stock before checkout if stock tracking blocks sale.";
 
         return Result<FastAddProductResponse>.Success(new FastAddProductResponse(

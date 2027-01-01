@@ -80,7 +80,8 @@ public static class DefaultDatabaseInitializationFactory
             new CustomerOrdersAndQuotationsSchemaMigration(),
             new CustomerOrdersHardeningSchemaMigration(),
             new SupplierPaymentActualDisbursementDateMigration(),
-            new GeneralMerchandiseUnitsExpansionMigration()
+            new GeneralMerchandiseUnitsExpansionMigration(),
+            new WarehouseLocationMigration()
         };
 
         MigrationRunner migrationRunner = new(connectionFactory, migrations);

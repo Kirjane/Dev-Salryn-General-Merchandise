@@ -279,7 +279,16 @@ public sealed class SqliteSaleReadRepository :
               AND ($to IS NULL OR s.sale_date <= $to)
               AND ($cashierUserId IS NULL OR s.cashier_user_id = $cashierUserId)
               AND ($status IS NULL OR s.status = $status)
-              AND ($receiptNo IS NULL OR s.receipt_no LIKE $receiptNoLike);
+              AND ($receiptNo IS NULL OR s.receipt_no LIKE $receiptNoLike)
+              AND (
+                  $paymentMethod IS NULL
+                  OR ($paymentMethod = $creditMethod AND s.balance_due_cents > 0)
+                  OR ($paymentMethod <> $creditMethod AND EXISTS (
+                      SELECT 1 FROM payments p
+                      WHERE p.sale_id = s.id
+                        AND p.method = $paymentMethod
+                  ))
+              );
             """;
 
         AddSaleFilterParameters(command, filter);
@@ -306,7 +315,8 @@ public sealed class SqliteSaleReadRepository :
                 s.amount_paid_cents,
                 s.change_cents,
                 s.status,
-                s.void_reason
+                s.void_reason,
+                s.balance_due_cents
             FROM sales s
             INNER JOIN users u ON u.id = s.cashier_user_id
             WHERE ($from IS NULL OR s.sale_date >= $from)
@@ -314,7 +324,16 @@ public sealed class SqliteSaleReadRepository :
               AND ($cashierUserId IS NULL OR s.cashier_user_id = $cashierUserId)
               AND ($status IS NULL OR s.status = $status)
               AND ($receiptNo IS NULL OR s.receipt_no LIKE $receiptNoLike)
-            ORDER BY s.sale_date DESC
+              AND (
+                  $paymentMethod IS NULL
+                  OR ($paymentMethod = $creditMethod AND s.balance_due_cents > 0)
+                  OR ($paymentMethod <> $creditMethod AND EXISTS (
+                      SELECT 1 FROM payments p
+                      WHERE p.sale_id = s.id
+                        AND p.method = $paymentMethod
+                  ))
+              )
+            ORDER BY s.sale_date DESC, s.id DESC
             LIMIT $limit OFFSET $offset;
             """;
 
@@ -339,10 +358,18 @@ public sealed class SqliteSaleReadRepository :
                 reader.GetMoneyValue("amount_paid_cents"),
                 reader.GetMoneyValue("change_cents"),
                 reader.GetEnumValue<SaleStatus>("status"),
-                reader.GetNullableString("void_reason")));
+                reader.GetNullableString("void_reason"))
+            {
+                CreditOriginated = reader.GetMoneyValue("balance_due_cents")
+            });
         }
 
-        return items;
+        reader.Close();
+
+        return items.Select(item => item with
+        {
+            Payments = ReadPayments(connection, item.Id, cancellationToken)
+        }).ToList();
     }
 
     private static void AddSaleFilterParameters(
@@ -357,6 +384,8 @@ public sealed class SqliteSaleReadRepository :
         command.Parameters.AddWithValue("$to", filter.To?.ToUniversalTime().ToString("O") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$cashierUserId", filter.CashierUserId?.ToString("D") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$status", filter.Status.HasValue ? Convert.ToInt32(filter.Status.Value) : DBNull.Value);
+        command.Parameters.AddWithValue("$creditMethod", (int)PaymentMethod.AccountsReceivable);
+        command.Parameters.AddWithValue("$paymentMethod", filter.PaymentMethod.HasValue ? (object)(int)filter.PaymentMethod.Value : DBNull.Value);
         command.Parameters.AddWithValue("$receiptNo", receiptNo ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$receiptNoLike", receiptNo is null ? DBNull.Value : $"%{receiptNo}%");
     }

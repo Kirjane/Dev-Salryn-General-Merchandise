@@ -5,7 +5,8 @@ public sealed record FastAddProductRequest(
     string Barcode,
     Guid UnitId,
     decimal SellingPrice,
-    decimal InitialStockQuantity);
+    decimal InitialStockQuantity,
+    Guid? LocationId = null);
 
 public sealed record FastAddProductResponse(
     string Code,
