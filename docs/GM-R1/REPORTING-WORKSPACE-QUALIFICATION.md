@@ -19,6 +19,8 @@ Parent checkpoint: 1fedc0c677163188e91ebcbd4c2a75dae6b891f8
 
 ## Qualification
 
+> **Historical checkpoint note (`1b4bb68`)**: The `463/463` and `537/537` counts below reflect the `1b4bb68` checkpoint when `GM_PDF_OUTPUT` PDF-artifact assertions were enabled in `Salryn.InventoryLocationChecks`. Without `GM_PDF_OUTPUT`, the current `Salryn.InventoryLocationChecks` suite executes `444/444 PASS` (see `INTEGRATED-HOST-AND-WINDOWS-QUALIFICATION.md` and `RC2-UPGRADE-QUALIFICATION.md`).
+
 | Suite | Result |
 |---|---|
 | Inventory and reporting | 463/463 PASS |

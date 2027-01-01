@@ -12,12 +12,12 @@ Executed against a live `Salryn.Api.Local` ASP.NET Core `WebApplication` bound t
 
 - **Command**: `dotnet run --project tests/Salryn.IntegratedHostChecks`
 - **Exit Code**: `0`
-- **Result**: **47/47 PASS**
+- **Result**: **112/112 PASS**
 - **Coverage**:
-  - **Auth & RBAC (11/11 PASS)**: Anonymous `401 Unauthorized` on `/api/inventory/locations`, `/api/inventory/stock-in`, `/api/inventory/transfer`, `/api/products/fast-add`, `/api/production-reports/dataset`, `/api/owner-analytics/payment-mix`; limited-permission `403 Forbidden` on write/report endpoints.
-  - **GM-01 over HTTP (9/9 PASS)**: `GET /api/inventory/locations` (`MAIN-STORE`, `WAREHOUSE`), `POST /api/products/fast-add` (50 units to `WAREHOUSE`), `POST /api/inventory/stock-in` (10 units to `MAIN-STORE`), `POST /api/inventory/transfer` (20 units `WAREHOUSE -> MAIN-STORE`), and persisted SQLite verification (`stock_on_hand=60`, `MAIN-STORE=30`, `WAREHOUSE=30`, `stock_transfers=1`).
-  - **GM-02 over HTTP (15/15 PASS)**: Filtered `POST /api/production-reports/dataset` (`inventory-on-hand`), 64-char `datasetSha256` preview hash, `POST /api/production-reports/export/csv` (`200 OK`, `text/csv`, `attachment`, filtered barcode), `POST /api/production-reports/export/pdf` (`200 OK`, `application/pdf`, `attachment`, valid `%PDF-` header), and cross-session preview isolation (`409 Conflict` when a second Admin session attempts to export the first session's cached preview hash).
-  - **GM-03 over HTTP (12/12 PASS)**: `GET /api/owner-analytics/payment-mix` (voided sale excluded), `GET /api/owner-analytics/export/sales.csv` (`200 OK`, `text/csv`, completed Cash/GCash/Credit receipts + voided audit row), `?paymentMethod=GCash` (excludes voided receipt), and `?paymentMethod=AccountsReceivable` (isolates credit/AR receipt).
+  - **Real `/api/auth/login` & RBAC**: Bootstrapped Admin login (`401` on bad password, `200` + `salryn.sid` cookie on valid password), exact seeded `AdminRoleId` permissions (no union-of-permissions shortcut), `401` anonymous and `403` limited-user enforcement across GM-01, GM-02, GM-03, checkout, and void routes.
+  - **GM-01 over HTTP**: `GET /api/inventory/locations`, `POST /api/products/fast-add`, `POST /api/inventory/stock-in`, `POST /api/inventory/transfer`, `POST /api/shift/open`, `POST /api/checkout` (over-shop rejection when shop=30 / warehouse=30, valid 5-unit shop deduction), and `POST /api/sales/{id}/void` (restoring 5 units to original `MAIN-STORE` location).
+  - **GM-02 over HTTP (all 3 report kinds)**: `inventory-on-hand`, `stock-movement`, and `low-stock-reorder` filtered preview, CSV & PDF downloads (`X-Salryn-Dataset-Sha256` match, `PdfReader.Open` structural + non-empty page content + metadata `Subject` verification), and strict `409 Conflict` (`Reports.PreviewUnavailable`) cross-session preview isolation without data disclosure.
+  - **GM-03 over HTTP**: Parsed `GET /api/owner-analytics/payment-mix` JSON asserting exact per-method totals (Cash=15000, GCash=25000, Maya=0, Debit=0, Utang=30000, Total=70000 cents, excluding voided sales), plus `sales.csv` unfiltered, `?paymentMethod=GCash`, and `?paymentMethod=AccountsReceivable` exports.
   - **Failure-Safe Cleanup**: Disposable temp directory removed in `finally` after `app.StopAsync()` and `SqliteConnection.ClearAllPools()`.
 
 ## 2. Inventory Valuation Scope Assessment
@@ -44,7 +44,7 @@ Executed against a live `Salryn.Api.Local` ASP.NET Core `WebApplication` bound t
 
 | Suite | Command | Exit Code | Result |
 |---|---|---|---|
-| Integrated-Host HTTP | `dotnet run --project tests/Salryn.IntegratedHostChecks` | `0` | **47/47 PASS** |
+| Integrated-Host HTTP | `dotnet run --project tests/Salryn.IntegratedHostChecks` | `0` | **112/112 PASS** |
 | RC2 Upgrade & Recovery | `dotnet run --project tests/Salryn.Rc2UpgradeChecks` | `0` | **315/315 PASS** |
 | Inventory & Reporting | `dotnet run --project tests/Salryn.InventoryLocationChecks` | `0` | **444/444 PASS** |
 | Procurement & Receiving | `dotnet run --project tests/Salryn.ProcurementChecks` | `0` | **PASS** (LPI runtime + **35/35** warehouse receiving) |
