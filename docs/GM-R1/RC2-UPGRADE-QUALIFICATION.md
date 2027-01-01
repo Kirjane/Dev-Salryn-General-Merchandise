@@ -35,15 +35,15 @@ Representative business data seeded before upgrade:
 |---|---|---|
 | Existing Inventory & Reporting Regression | `dotnet run --project tests/Salryn.InventoryLocationChecks` | 444/444 PASS |
 | Existing Procurement & Warehouse Receiving Regression | `dotnet run --project tests/Salryn.ProcurementChecks` | PASS (LPI runtime + 35/35 warehouse receiving) |
-| Populated RC2 Upgrade & Recovery Qualification | `dotnet run --project tests/Salryn.Rc2UpgradeChecks` | 217/217 PASS |
+| Populated RC2 Upgrade & Recovery Qualification | `dotnet run --project tests/Salryn.Rc2UpgradeChecks` | 315/315 PASS |
 
 ### Row-Level Preservation Verification
 
-In addition to aggregate totals, every scenario (S1 upgrade, S2 repeat initialization, S3 v32->v34 upgrade, S4 rollback & recovery, S5 interrupted rollback & recovery) captures and compares exact row-level before/after snapshots:
-- **Products** (`products` joined with `units`): `id`, `sku`, `barcode`, `name`, `unit_id`, `unit_name`, `cost_price_cents`, `selling_price_cents`, `stock_on_hand_x1000`, `reorder_level_x1000`, `track_stock`, `is_active`, `created_at`.
-- **Stock Movements** (`stock_movements`): `id`, `product_id`, `movement_type`, `qty_change_x1000`, `cost_price_cents`, `reference_type`, `reference_id`, `reason`, `user_id`, `created_at`, plus explicit verification that every historical row retains `location_id IS NULL`.
-- **Stock Buckets** (`product_stock_buckets` joined with `inventory_locations`): `id`, `product_id`, `location_id`, `location_code`, `bucket_status`, `quantity_x1000`, `updated_at`.
-- **Disposable Cleanup**: Temporary SQLite fixture directories under `/tmp/salryn-rc2-upgrade-*` are cleanly removed after pool clearing on completion.
+In addition to aggregate totals, every scenario (S1 upgrade, S2 repeat initialization, S3 v32->v34 upgrade, S4 rollback & recovery, S5 interrupted rollback & recovery) captures and compares exact row-level before/after snapshots using `LEFT JOIN` queries (preventing silent omission of orphaned rows), deterministic `ORDER BY id`, explicit base-table row-count matching, and explicit referential integrity assertions:
+- **Products** (all 21 persisted columns on `products` + `LEFT JOIN units`): `id`, `sku`, `barcode`, `name`, `description`, `category_id`, `brand_id`, `unit_id`, `supplier_id`, `cost_price_cents`, `selling_price_cents`, `wholesale_price_cents`, `stock_on_hand_x1000`, `reorder_level_x1000`, `track_stock`, `allow_discount`, `is_active`, `notes`, `tax_classification`, `created_at`, `updated_at`, plus explicit non-null `units.name` check.
+- **Stock Movements** (all 11 persisted columns on `stock_movements`): `id`, `product_id`, `movement_type`, `qty_change_x1000`, `cost_price_cents`, `reference_type`, `reference_id`, `reason`, `user_id`, `created_at`, `location_id` (plus explicit verification that every historical pre-v34 row retains `location_id IS NULL`).
+- **Stock Buckets** (all 6 persisted columns on `product_stock_buckets` + `LEFT JOIN inventory_locations`): `id`, `product_id`, `location_id`, `bucket_status`, `quantity_x1000`, `updated_at`, plus explicit non-null `inventory_locations.code` check.
+- **Failure-Safe Disposable Cleanup**: Temporary SQLite fixture directories under `/tmp/salryn-rc2-upgrade-*` are tracked and removed in a `finally` block after `SqliteConnection.ClearAllPools()`, reporting cleanup only after deletion completes without masking original test failures.
 
 ### RC2 Upgrade Qualification Scenarios (`Salryn.Rc2UpgradeChecks`)
 

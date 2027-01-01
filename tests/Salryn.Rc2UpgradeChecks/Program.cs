@@ -314,20 +314,29 @@ static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factor
         cmd.CommandText = """
             SELECT
                 p.id,
-                COALESCE(p.sku, ''),
-                COALESCE(p.barcode, ''),
+                p.sku,
+                p.barcode,
                 p.name,
+                p.description,
+                p.category_id,
+                p.brand_id,
                 p.unit_id,
                 u.name,
+                p.supplier_id,
                 p.cost_price_cents,
                 p.selling_price_cents,
+                p.wholesale_price_cents,
                 p.stock_on_hand_x1000,
                 p.reorder_level_x1000,
                 p.track_stock,
+                p.allow_discount,
                 p.is_active,
-                p.created_at
+                p.notes,
+                p.tax_classification,
+                p.created_at,
+                p.updated_at
             FROM products p
-            JOIN units u ON u.id = p.unit_id
+            LEFT JOIN units u ON u.id = p.unit_id
             ORDER BY p.id;
             """;
         using var r = cmd.ExecuteReader();
@@ -335,18 +344,27 @@ static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factor
         {
             products.Add(new ProductRowSnapshot(
                 r.GetString(0),
-                r.GetString(1),
-                r.GetString(2),
+                r.IsDBNull(1) ? null : r.GetString(1),
+                r.IsDBNull(2) ? null : r.GetString(2),
                 r.GetString(3),
-                r.GetString(4),
-                r.GetString(5),
-                r.GetInt64(6),
-                r.GetInt64(7),
-                r.GetInt64(8),
-                r.GetInt64(9),
-                r.GetInt32(10),
-                r.GetInt32(11),
-                r.GetString(12)));
+                r.IsDBNull(4) ? null : r.GetString(4),
+                r.IsDBNull(5) ? null : r.GetString(5),
+                r.IsDBNull(6) ? null : r.GetString(6),
+                r.GetString(7),
+                r.IsDBNull(8) ? null : r.GetString(8),
+                r.IsDBNull(9) ? null : r.GetString(9),
+                r.IsDBNull(10) ? null : r.GetInt64(10),
+                r.GetInt64(11),
+                r.IsDBNull(12) ? null : r.GetInt64(12),
+                r.GetInt64(13),
+                r.GetInt64(14),
+                r.GetInt32(15),
+                r.GetInt32(16),
+                r.GetInt32(17),
+                r.IsDBNull(18) ? null : r.GetString(18),
+                r.GetInt32(19),
+                r.GetString(20),
+                r.IsDBNull(21) ? null : r.GetString(21)));
         }
     }
 
@@ -392,7 +410,7 @@ static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factor
                 b.id, b.product_id, b.location_id, l.code,
                 b.bucket_status, b.quantity_x1000, b.updated_at
             FROM product_stock_buckets b
-            JOIN inventory_locations l ON l.id = b.location_id
+            LEFT JOIN inventory_locations l ON l.id = b.location_id
             ORDER BY b.id;
             """;
         using var r = cmd.ExecuteReader();
@@ -402,7 +420,7 @@ static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factor
                 r.GetString(0),
                 r.GetString(1),
                 r.GetString(2),
-                r.GetString(3),
+                r.IsDBNull(3) ? null : r.GetString(3),
                 r.GetString(4),
                 r.GetInt64(5),
                 r.GetString(6)));
@@ -414,27 +432,46 @@ static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factor
 
 void AssertRowLevelPreservation(string label, DetailedDbSnapshot before, DetailedDbSnapshot after)
 {
-    Check(after.Products.Count == before.Products.Count, $"{label}: product row count preserved ({after.Products.Count})");
+    Check(before.Products.Count == before.Aggregate.ProductCount,
+        $"{label}: pre-snapshot product count matches base table ({before.Products.Count})");
+    Check(after.Products.Count == after.Aggregate.ProductCount,
+        $"{label}: post-snapshot product count matches base table ({after.Products.Count})");
+    Check(after.Products.Count == before.Products.Count,
+        $"{label}: product row count preserved ({after.Products.Count})");
     for (int i = 0; i < before.Products.Count; i++)
     {
+        Check(after.Products[i].UnitName is not null,
+            $"{label}: product {before.Products[i].Sku} ({before.Products[i].Id}) has valid unit reference");
         Check(after.Products[i] == before.Products[i],
-            $"{label}: product row {before.Products[i].Sku} ({before.Products[i].Id}) preserved exactly");
+            $"{label}: product row {before.Products[i].Sku} ({before.Products[i].Id}) preserved across all 21 persisted columns");
     }
 
-    Check(after.Movements.Count == before.Movements.Count, $"{label}: stock_movements row count preserved ({after.Movements.Count})");
+    Check(before.Movements.Count == before.Aggregate.MovementCount,
+        $"{label}: pre-snapshot stock_movements count matches base table ({before.Movements.Count})");
+    Check(after.Movements.Count == after.Aggregate.MovementCount,
+        $"{label}: post-snapshot stock_movements count matches base table ({after.Movements.Count})");
+    Check(after.Movements.Count == before.Movements.Count,
+        $"{label}: stock_movements row count preserved ({after.Movements.Count})");
     for (int i = 0; i < before.Movements.Count; i++)
     {
         Check(after.Movements[i] == before.Movements[i],
-            $"{label}: stock_movement row {before.Movements[i].Id} ({before.Movements[i].ReferenceType}) preserved exactly");
+            $"{label}: stock_movement row {before.Movements[i].Id} ({before.Movements[i].ReferenceType}) preserved across all 11 persisted columns");
         Check(after.Movements[i].LocationId is null,
             $"{label}: historical stock_movement {before.Movements[i].Id} retains NULL location_id");
     }
 
-    Check(after.Buckets.Count == before.Buckets.Count, $"{label}: product_stock_buckets row count preserved ({after.Buckets.Count})");
+    Check(before.Buckets.Count == before.Aggregate.BucketRowCount,
+        $"{label}: pre-snapshot product_stock_buckets count matches base table ({before.Buckets.Count})");
+    Check(after.Buckets.Count == after.Aggregate.BucketRowCount,
+        $"{label}: post-snapshot product_stock_buckets count matches base table ({after.Buckets.Count})");
+    Check(after.Buckets.Count == before.Buckets.Count,
+        $"{label}: product_stock_buckets row count preserved ({after.Buckets.Count})");
     for (int i = 0; i < before.Buckets.Count; i++)
     {
+        Check(after.Buckets[i].LocationCode is not null,
+            $"{label}: bucket {before.Buckets[i].Id} has valid inventory_location reference");
         Check(after.Buckets[i] == before.Buckets[i],
-            $"{label}: bucket row {before.Buckets[i].Id} ({before.Buckets[i].LocationCode}/{before.Buckets[i].BucketStatus}={before.Buckets[i].QuantityX1000}) preserved exactly");
+            $"{label}: bucket row {before.Buckets[i].Id} ({before.Buckets[i].LocationCode}/{before.Buckets[i].BucketStatus}={before.Buckets[i].QuantityX1000}) preserved across all 6 persisted columns");
     }
 }
 
@@ -448,11 +485,20 @@ static long ProductBucketCount(SqliteConnectionFactory factory, Guid productId)
     return Convert.ToInt64(cmd.ExecuteScalar());
 }
 
+var fixtureRoots = new List<string>();
+FixtureInfo TrackFixture(FixtureInfo info)
+{
+    fixtureRoots.Add(info.Root);
+    return info;
+}
+
+try
+{
 // ============================================================================
 // SCENARIO 1: Successful populated RC2 (v33) -> v34 upgrade
 // ============================================================================
 Console.WriteLine("=== SCENARIO 1: Populated RC2 (v33) -> v34 Upgrade ===");
-var s1 = BuildPopulatedFixture("s1-rc2-to-34", 33);
+var s1 = TrackFixture(BuildPopulatedFixture("s1-rc2-to-34", 33));
 var s1DetailedBefore = CaptureDetailedSnapshot(s1.Factory);
 var s1Before = s1DetailedBefore.Aggregate;
 
@@ -544,7 +590,7 @@ Check(s1Comp.DatabaseInitialization.CheckStatus().Value.PendingMigrationCount ==
 // SCENARIO 3: Pre-RC2 (v32) -> v33 -> v34 Full Upgrade
 // ============================================================================
 Console.WriteLine("=== SCENARIO 3: Pre-RC2 (v32) -> v33 -> v34 Upgrade ===");
-var s3 = BuildPopulatedFixture("s3-v32-to-34", 32);
+var s3 = TrackFixture(BuildPopulatedFixture("s3-v32-to-34", 32));
 var s3DetailedBefore = CaptureDetailedSnapshot(s3.Factory);
 var s3Before = s3DetailedBefore.Aggregate;
 Check(s3Before.MaxVersion == 32, "S3 pre-upgrade max migration version is 32");
@@ -569,7 +615,7 @@ AssertRowLevelPreservation("S3 v32->v34", s3DetailedBefore, s3DetailedAfter);
 // SCENARIO 4: Incompatible Existing Warehouse + Recovery
 // ============================================================================
 Console.WriteLine("=== SCENARIO 4: Incompatible Existing Warehouse & Recovery ===");
-var s4 = BuildPopulatedFixture("s4-incompat-wh", 33);
+var s4 = TrackFixture(BuildPopulatedFixture("s4-incompat-wh", 33));
 using (var conn = s4.Factory.CreateConnection())
 {
     conn.Open();
@@ -627,7 +673,7 @@ AssertRowLevelPreservation("S4 recovery", s4DetailedBefore, s4DetailedAfterRecov
 // SCENARIO 5: Interrupted Migration Rollback & Recovery
 // ============================================================================
 Console.WriteLine("=== SCENARIO 5: Interrupted Migration Rollback & Recovery ===");
-var s5 = BuildPopulatedFixture("s5-interrupted", 33);
+var s5 = TrackFixture(BuildPopulatedFixture("s5-interrupted", 33));
 var s5DetailedBefore = CaptureDetailedSnapshot(s5.Factory);
 var s5Before = s5DetailedBefore.Aggregate;
 
@@ -684,13 +730,36 @@ Check(ProductBucketCount(s5.Factory, s5.ProdHistoricalNoBuckets) == 0, "S5 recov
 AssertRowLevelPreservation("S5 recovery", s5DetailedBefore, s5DetailedAfterRecover);
 
 Console.WriteLine($"ALL {checks} RC2 UPGRADE QUALIFICATION CHECKS PASSED");
-Console.WriteLine($"Disposable fixtures cleaned up: {s1.Root}, {s3.Root}, {s4.Root}, {s5.Root}");
-
-SqliteConnection.ClearAllPools();
-foreach (string dir in new[] { s1.Root, s3.Root, s4.Root, s5.Root })
+}
+finally
 {
-    if (Directory.Exists(dir))
-        Directory.Delete(dir, recursive: true);
+    SqliteConnection.ClearAllPools();
+    var cleaned = new List<string>();
+    var cleanupErrors = new List<string>();
+
+    foreach (string dir in fixtureRoots)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+
+            if (!Directory.Exists(dir))
+                cleaned.Add(dir);
+            else
+                cleanupErrors.Add($"{dir}: still exists after delete");
+        }
+        catch (Exception ex)
+        {
+            cleanupErrors.Add($"{dir}: {ex.Message}");
+        }
+    }
+
+    if (cleaned.Count > 0)
+        Console.WriteLine($"Disposable fixtures cleaned up ({cleaned.Count}): {string.Join(", ", cleaned)}");
+
+    if (cleanupErrors.Count > 0)
+        Console.Error.WriteLine($"WARNING: Failed to clean up some disposable fixtures: {string.Join("; ", cleanupErrors)}");
 }
 
 sealed record FixtureInfo(
@@ -705,18 +774,27 @@ sealed record FixtureInfo(
 
 sealed record ProductRowSnapshot(
     string Id,
-    string Sku,
-    string Barcode,
+    string? Sku,
+    string? Barcode,
     string Name,
+    string? Description,
+    string? CategoryId,
+    string? BrandId,
     string UnitId,
-    string UnitName,
-    long CostPriceCents,
+    string? UnitName,
+    string? SupplierId,
+    long? CostPriceCents,
     long SellingPriceCents,
+    long? WholesalePriceCents,
     long StockOnHandX1000,
     long ReorderLevelX1000,
     int TrackStock,
+    int AllowDiscount,
     int IsActive,
-    string CreatedAt);
+    string? Notes,
+    int TaxClassification,
+    string CreatedAt,
+    string? UpdatedAt);
 
 sealed record StockMovementRowSnapshot(
     string Id,
@@ -735,7 +813,7 @@ sealed record StockBucketRowSnapshot(
     string Id,
     string ProductId,
     string LocationId,
-    string LocationCode,
+    string? LocationCode,
     string BucketStatus,
     long QuantityX1000,
     string UpdatedAt);
