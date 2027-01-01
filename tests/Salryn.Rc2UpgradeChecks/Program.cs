@@ -299,6 +299,145 @@ static DbSnapshot CaptureSnapshot(SqliteConnectionFactory factory)
         hasStockTransfersTable);
 }
 
+static DetailedDbSnapshot CaptureDetailedSnapshot(SqliteConnectionFactory factory)
+{
+    var aggregate = CaptureSnapshot(factory);
+    var products = new List<ProductRowSnapshot>();
+    var movements = new List<StockMovementRowSnapshot>();
+    var buckets = new List<StockBucketRowSnapshot>();
+
+    using var conn = factory.CreateConnection();
+    conn.Open();
+
+    using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = """
+            SELECT
+                p.id,
+                COALESCE(p.sku, ''),
+                COALESCE(p.barcode, ''),
+                p.name,
+                p.unit_id,
+                u.name,
+                p.cost_price_cents,
+                p.selling_price_cents,
+                p.stock_on_hand_x1000,
+                p.reorder_level_x1000,
+                p.track_stock,
+                p.is_active,
+                p.created_at
+            FROM products p
+            JOIN units u ON u.id = p.unit_id
+            ORDER BY p.id;
+            """;
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            products.Add(new ProductRowSnapshot(
+                r.GetString(0),
+                r.GetString(1),
+                r.GetString(2),
+                r.GetString(3),
+                r.GetString(4),
+                r.GetString(5),
+                r.GetInt64(6),
+                r.GetInt64(7),
+                r.GetInt64(8),
+                r.GetInt64(9),
+                r.GetInt32(10),
+                r.GetInt32(11),
+                r.GetString(12)));
+        }
+    }
+
+    using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = aggregate.HasMovementLocationCol
+            ? """
+              SELECT
+                  id, product_id, movement_type, qty_change_x1000, cost_price_cents,
+                  reference_type, reference_id, reason, user_id, created_at, location_id
+              FROM stock_movements
+              ORDER BY id;
+              """
+            : """
+              SELECT
+                  id, product_id, movement_type, qty_change_x1000, cost_price_cents,
+                  reference_type, reference_id, reason, user_id, created_at, NULL
+              FROM stock_movements
+              ORDER BY id;
+              """;
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            movements.Add(new StockMovementRowSnapshot(
+                r.GetString(0),
+                r.GetString(1),
+                r.GetInt32(2),
+                r.GetInt64(3),
+                r.IsDBNull(4) ? null : r.GetInt64(4),
+                r.IsDBNull(5) ? null : r.GetString(5),
+                r.IsDBNull(6) ? null : r.GetString(6),
+                r.IsDBNull(7) ? null : r.GetString(7),
+                r.GetString(8),
+                r.GetString(9),
+                r.IsDBNull(10) ? null : r.GetString(10)));
+        }
+    }
+
+    using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = """
+            SELECT
+                b.id, b.product_id, b.location_id, l.code,
+                b.bucket_status, b.quantity_x1000, b.updated_at
+            FROM product_stock_buckets b
+            JOIN inventory_locations l ON l.id = b.location_id
+            ORDER BY b.id;
+            """;
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            buckets.Add(new StockBucketRowSnapshot(
+                r.GetString(0),
+                r.GetString(1),
+                r.GetString(2),
+                r.GetString(3),
+                r.GetString(4),
+                r.GetInt64(5),
+                r.GetString(6)));
+        }
+    }
+
+    return new DetailedDbSnapshot(aggregate, products, movements, buckets);
+}
+
+void AssertRowLevelPreservation(string label, DetailedDbSnapshot before, DetailedDbSnapshot after)
+{
+    Check(after.Products.Count == before.Products.Count, $"{label}: product row count preserved ({after.Products.Count})");
+    for (int i = 0; i < before.Products.Count; i++)
+    {
+        Check(after.Products[i] == before.Products[i],
+            $"{label}: product row {before.Products[i].Sku} ({before.Products[i].Id}) preserved exactly");
+    }
+
+    Check(after.Movements.Count == before.Movements.Count, $"{label}: stock_movements row count preserved ({after.Movements.Count})");
+    for (int i = 0; i < before.Movements.Count; i++)
+    {
+        Check(after.Movements[i] == before.Movements[i],
+            $"{label}: stock_movement row {before.Movements[i].Id} ({before.Movements[i].ReferenceType}) preserved exactly");
+        Check(after.Movements[i].LocationId is null,
+            $"{label}: historical stock_movement {before.Movements[i].Id} retains NULL location_id");
+    }
+
+    Check(after.Buckets.Count == before.Buckets.Count, $"{label}: product_stock_buckets row count preserved ({after.Buckets.Count})");
+    for (int i = 0; i < before.Buckets.Count; i++)
+    {
+        Check(after.Buckets[i] == before.Buckets[i],
+            $"{label}: bucket row {before.Buckets[i].Id} ({before.Buckets[i].LocationCode}/{before.Buckets[i].BucketStatus}={before.Buckets[i].QuantityX1000}) preserved exactly");
+    }
+}
+
 static long ProductBucketCount(SqliteConnectionFactory factory, Guid productId)
 {
     using var conn = factory.CreateConnection();
@@ -314,7 +453,8 @@ static long ProductBucketCount(SqliteConnectionFactory factory, Guid productId)
 // ============================================================================
 Console.WriteLine("=== SCENARIO 1: Populated RC2 (v33) -> v34 Upgrade ===");
 var s1 = BuildPopulatedFixture("s1-rc2-to-34", 33);
-var s1Before = CaptureSnapshot(s1.Factory);
+var s1DetailedBefore = CaptureDetailedSnapshot(s1.Factory);
+var s1Before = s1DetailedBefore.Aggregate;
 
 Check(s1Before.MaxVersion == 33, "S1 pre-upgrade max migration version is 33");
 Check(s1Before.UnitCount == 34, "S1 pre-upgrade has 34 GM units");
@@ -327,7 +467,9 @@ var s1Comp = SalrynLocalComposition.Create(s1.DbPaths);
 var s1Init = s1Comp.DatabaseInitialization.InitializeDatabase();
 Check(s1Init.IsSuccess, "S1 InitializeDatabase upgrades RC2 to v34");
 
-var s1After = CaptureSnapshot(s1.Factory);
+var s1DetailedAfter = CaptureDetailedSnapshot(s1.Factory);
+var s1After = s1DetailedAfter.Aggregate;
+AssertRowLevelPreservation("S1 RC2->v34", s1DetailedBefore, s1DetailedAfter);
 Check(s1After.MaxVersion == 34, "S1 post-upgrade max migration version is 34");
 Check(s1After.MigrationCount == 34, "S1 post-upgrade schema_migrations has 34 records");
 Check(s1After.UnitCount == 34, "S1 post-upgrade preserves 34 GM units");
@@ -392,8 +534,10 @@ var s1Init3 = s1Comp.DatabaseInitialization.InitializeDatabase();
 Check(s1Init2.IsSuccess, "S2 second InitializeDatabase succeeds");
 Check(s1Init3.IsSuccess, "S2 third InitializeDatabase succeeds");
 
-var s1Repeat = CaptureSnapshot(s1.Factory);
+var s1DetailedRepeat = CaptureDetailedSnapshot(s1.Factory);
+var s1Repeat = s1DetailedRepeat.Aggregate;
 Check(s1Repeat == s1After, "S2 repeat initialization produces identical DB snapshot");
+AssertRowLevelPreservation("S2 repeat init", s1DetailedAfter, s1DetailedRepeat);
 Check(s1Comp.DatabaseInitialization.CheckStatus().Value.PendingMigrationCount == 0, "S2 pending migration count is 0");
 
 // ============================================================================
@@ -401,7 +545,8 @@ Check(s1Comp.DatabaseInitialization.CheckStatus().Value.PendingMigrationCount ==
 // ============================================================================
 Console.WriteLine("=== SCENARIO 3: Pre-RC2 (v32) -> v33 -> v34 Upgrade ===");
 var s3 = BuildPopulatedFixture("s3-v32-to-34", 32);
-var s3Before = CaptureSnapshot(s3.Factory);
+var s3DetailedBefore = CaptureDetailedSnapshot(s3.Factory);
+var s3Before = s3DetailedBefore.Aggregate;
 Check(s3Before.MaxVersion == 32, "S3 pre-upgrade max migration version is 32");
 Check(s3Before.UnitCount == 8, "S3 pre-upgrade has 8 legacy units");
 
@@ -409,7 +554,8 @@ var s3Comp = SalrynLocalComposition.Create(s3.DbPaths);
 var s3Init = s3Comp.DatabaseInitialization.InitializeDatabase();
 Check(s3Init.IsSuccess, "S3 InitializeDatabase upgrades v32 through v33 and v34");
 
-var s3After = CaptureSnapshot(s3.Factory);
+var s3DetailedAfter = CaptureDetailedSnapshot(s3.Factory);
+var s3After = s3DetailedAfter.Aggregate;
 Check(s3After.MaxVersion == 34, "S3 post-upgrade max migration version is 34");
 Check(s3After.UnitCount == 34, "S3 v33 expands units from 8 to 34");
 Check(s3After.WarehouseCount == 1, "S3 v34 creates WAREHOUSE");
@@ -417,6 +563,7 @@ Check(s3After.TotalStockX1000 == s3Before.TotalStockX1000, "S3 total stock uncha
 Check(s3After.TotalValuationCentsX1000 == s3Before.TotalValuationCentsX1000, "S3 cost valuation unchanged");
 Check(s3After.MovementsWithLocation == 0, "S3 historical movements retain NULL location_id");
 Check(ProductBucketCount(s3.Factory, s3.ProdHistoricalNoBuckets) == 0, "S3 legacy product still has 0 buckets");
+AssertRowLevelPreservation("S3 v32->v34", s3DetailedBefore, s3DetailedAfter);
 
 // ============================================================================
 // SCENARIO 4: Incompatible Existing Warehouse + Recovery
@@ -433,7 +580,8 @@ using (var conn = s4.Factory.CreateConnection())
         """;
     cmd.ExecuteNonQuery();
 }
-var s4Before = CaptureSnapshot(s4.Factory);
+var s4DetailedBefore = CaptureDetailedSnapshot(s4.Factory);
+var s4Before = s4DetailedBefore.Aggregate;
 Check(s4Before.WarehouseCount == 1, "S4 pre-upgrade has incompatible lowercase 'warehouse' row");
 
 var s4Comp = SalrynLocalComposition.Create(s4.DbPaths);
@@ -443,8 +591,10 @@ Check(
     s4Fail.ErrorDetail.Message.Contains("Incompatible existing warehouse location", StringComparison.Ordinal),
     $"S4 failure message explains incompatible warehouse (actual: {s4Fail.ErrorDetail.Message})");
 
-var s4AfterFail = CaptureSnapshot(s4.Factory);
+var s4DetailedAfterFail = CaptureDetailedSnapshot(s4.Factory);
+var s4AfterFail = s4DetailedAfterFail.Aggregate;
 Check(s4AfterFail == s4Before, "S4 failed v34 rolls back completely (schema, migrations, and data unchanged)");
+AssertRowLevelPreservation("S4 rollback", s4DetailedBefore, s4DetailedAfterFail);
 
 // Recovery: remediate incompatible warehouse location_type to SellableStorage
 using (var conn = s4.Factory.CreateConnection())
@@ -462,7 +612,8 @@ using (var conn = s4.Factory.CreateConnection())
 var s4Recover = s4Comp.DatabaseInitialization.InitializeDatabase();
 Check(s4Recover.IsSuccess, "S4 recovery InitializeDatabase succeeds after remediation");
 
-var s4AfterRecover = CaptureSnapshot(s4.Factory);
+var s4DetailedAfterRecover = CaptureDetailedSnapshot(s4.Factory);
+var s4AfterRecover = s4DetailedAfterRecover.Aggregate;
 Check(s4AfterRecover.MaxVersion == 34, "S4 recovery records migration 34");
 Check(s4AfterRecover.WarehouseCount == 1, "S4 recovery preserves existing compatible warehouse without duplicate");
 Check(s4AfterRecover.HasMovementLocationCol, "S4 recovery adds stock_movements.location_id");
@@ -470,13 +621,15 @@ Check(s4AfterRecover.HasStockTransfersTable, "S4 recovery creates stock_transfer
 Check(s4AfterRecover.TotalStockX1000 == s4Before.TotalStockX1000, "S4 recovery preserves total stock");
 Check(s4AfterRecover.TotalValuationCentsX1000 == s4Before.TotalValuationCentsX1000, "S4 recovery preserves valuation");
 Check(s4AfterRecover.MovementsWithLocation == 0, "S4 recovery keeps historical movements NULL");
+AssertRowLevelPreservation("S4 recovery", s4DetailedBefore, s4DetailedAfterRecover);
 
 // ============================================================================
 // SCENARIO 5: Interrupted Migration Rollback & Recovery
 // ============================================================================
 Console.WriteLine("=== SCENARIO 5: Interrupted Migration Rollback & Recovery ===");
 var s5 = BuildPopulatedFixture("s5-interrupted", 33);
-var s5Before = CaptureSnapshot(s5.Factory);
+var s5DetailedBefore = CaptureDetailedSnapshot(s5.Factory);
+var s5Before = s5DetailedBefore.Aggregate;
 
 // Install trigger that aborts v34 AFTER ALTER TABLE stock_movements and CREATE TABLE stock_transfers
 using (var conn = s5.Factory.CreateConnection())
@@ -501,8 +654,10 @@ Check(
     s5Fail.ErrorDetail.Message.Contains("SIMULATED_INTERRUPTION_V34", StringComparison.Ordinal),
     $"S5 failure surfaces interruption error (actual: {s5Fail.ErrorDetail.Message})");
 
-var s5AfterFail = CaptureSnapshot(s5.Factory);
+var s5DetailedAfterFail = CaptureDetailedSnapshot(s5.Factory);
+var s5AfterFail = s5DetailedAfterFail.Aggregate;
 Check(s5AfterFail == s5Before, "S5 interrupted v34 rolls back DDL (ALTER TABLE, CREATE TABLE) and data completely");
+AssertRowLevelPreservation("S5 rollback", s5DetailedBefore, s5DetailedAfterFail);
 
 // Recovery: remove simulated interruption and re-run InitializeDatabase
 using (var conn = s5.Factory.CreateConnection())
@@ -516,7 +671,8 @@ using (var conn = s5.Factory.CreateConnection())
 var s5Recover = s5Comp.DatabaseInitialization.InitializeDatabase();
 Check(s5Recover.IsSuccess, "S5 recovery InitializeDatabase succeeds after interruption cleared");
 
-var s5AfterRecover = CaptureSnapshot(s5.Factory);
+var s5DetailedAfterRecover = CaptureDetailedSnapshot(s5.Factory);
+var s5AfterRecover = s5DetailedAfterRecover.Aggregate;
 Check(s5AfterRecover.MaxVersion == 34, "S5 recovery records migration 34");
 Check(s5AfterRecover.WarehouseCount == 1, "S5 recovery creates WAREHOUSE");
 Check(s5AfterRecover.HasMovementLocationCol, "S5 recovery adds stock_movements.location_id");
@@ -525,9 +681,17 @@ Check(s5AfterRecover.TotalStockX1000 == s5Before.TotalStockX1000, "S5 recovery p
 Check(s5AfterRecover.TotalValuationCentsX1000 == s5Before.TotalValuationCentsX1000, "S5 recovery preserves valuation");
 Check(s5AfterRecover.MovementsWithLocation == 0, "S5 recovery keeps historical movements NULL");
 Check(ProductBucketCount(s5.Factory, s5.ProdHistoricalNoBuckets) == 0, "S5 recovery preserves legacy 0-bucket provenance");
+AssertRowLevelPreservation("S5 recovery", s5DetailedBefore, s5DetailedAfterRecover);
 
 Console.WriteLine($"ALL {checks} RC2 UPGRADE QUALIFICATION CHECKS PASSED");
-Console.WriteLine($"Disposable fixtures: {s1.Root}, {s3.Root}, {s4.Root}, {s5.Root}");
+Console.WriteLine($"Disposable fixtures cleaned up: {s1.Root}, {s3.Root}, {s4.Root}, {s5.Root}");
+
+SqliteConnection.ClearAllPools();
+foreach (string dir in new[] { s1.Root, s3.Root, s4.Root, s5.Root })
+{
+    if (Directory.Exists(dir))
+        Directory.Delete(dir, recursive: true);
+}
 
 sealed record FixtureInfo(
     string Root,
@@ -538,6 +702,49 @@ sealed record FixtureInfo(
     Guid ProdQuarantine,
     Guid ProdHistoricalNoBuckets,
     Guid ProdUnreconciled);
+
+sealed record ProductRowSnapshot(
+    string Id,
+    string Sku,
+    string Barcode,
+    string Name,
+    string UnitId,
+    string UnitName,
+    long CostPriceCents,
+    long SellingPriceCents,
+    long StockOnHandX1000,
+    long ReorderLevelX1000,
+    int TrackStock,
+    int IsActive,
+    string CreatedAt);
+
+sealed record StockMovementRowSnapshot(
+    string Id,
+    string ProductId,
+    int MovementType,
+    long QtyChangeX1000,
+    long? CostPriceCents,
+    string? ReferenceType,
+    string? ReferenceId,
+    string? Reason,
+    string UserId,
+    string CreatedAt,
+    string? LocationId);
+
+sealed record StockBucketRowSnapshot(
+    string Id,
+    string ProductId,
+    string LocationId,
+    string LocationCode,
+    string BucketStatus,
+    long QuantityX1000,
+    string UpdatedAt);
+
+sealed record DetailedDbSnapshot(
+    DbSnapshot Aggregate,
+    List<ProductRowSnapshot> Products,
+    List<StockMovementRowSnapshot> Movements,
+    List<StockBucketRowSnapshot> Buckets);
 
 sealed record DbSnapshot(
     long MaxVersion,
